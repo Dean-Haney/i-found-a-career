@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "approved": true,
+  "identity": {"name": "Jordan Sample", "location": "Sampleville, Exampleland", "phone": "000-000-0000", "email": "jordan@example.invalid"},
+  "education": [{"degree": "Bachelor of Science, Example Studies", "school": "Example University"}],
+  "service": [],
+  "skills": ["Data Analysis", "SQL", "Excel", "Reporting"],
+  "experience": [
+    {"id": "example_2021_present", "employer": "EXAMPLE ANALYTICS CORP", "location": "Sampleville, Exampleland",
+     "title": "Reporting Analyst", "dates": "2021 - Present",
+     "facts": [
+       {"id": "ex_01", "text": "Prepare weekly operational reports from SQL queries and distribute them to department managers."},
+       {"id": "ex_02", "text": "Reconcile report totals against source system extracts and document discrepancies."}
+     ]},
+    {"id": "example_2018_2021", "employer": "SAMPLE SUPPLY COMPANY", "location": "Exampleland",
+     "title": "Data Entry Clerk", "dates": "2018 - 2021",
+     "facts": [
+       {"id": "ex_03", "text": "Entered and validated inventory records in a spreadsheet-based tracking system."}
+     ]}
+  ]
+}

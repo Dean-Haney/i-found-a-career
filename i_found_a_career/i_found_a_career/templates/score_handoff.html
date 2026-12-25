@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Get Score — {{ job.title }}{% endblock %}
+{% block content %}
+<section class="panel prepare-card">
+  <p class="eyebrow">PRE-APPLICATION SCORE</p>
+  <h1>{{ job.title }}</h1>
+  <h2>{{ job.company }}</h2>
+  <p>Copy this prompt into the AI assistant you use. It returns only the pre-application score. No résumé or application is prepared.</p>
+  <div class="actions">
+    <button class="button primary" type="button" onclick="navigator.clipboard.writeText(document.getElementById('score-prompt').value);this.textContent='Prompt copied';">Copy scoring prompt</button>
+    <a class="button" href="{{ url_for('review_job', job_id=job.job_id) }}">Back to Job Detail</a>
+  </div>
+  <textarea id="score-prompt" readonly rows="18">{{ prompt }}</textarea>
+  <hr>
+  <h3>Paste the score here</h3>
+  <form method="post" action="{{ url_for('score_job', job_id=job.job_id) }}">
+    <label for="score-json">JSON score</label>
+    <textarea id="score-json" name="score_json" rows="10" placeholder="Paste the complete JSON your assistant returned here"></textarea>
+    <div class="actions"><button class="button primary" type="submit">Save score</button></div>
+  </form>
+</section>
+{% endblock %}

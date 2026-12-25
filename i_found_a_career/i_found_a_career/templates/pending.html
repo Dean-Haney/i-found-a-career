@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel prepare-card ready">
+  <p class="eyebrow">APPLICATION PACKAGE</p>
+  <h1>{{ job.title }}</h1>
+  <h2>{{ job.company }}</h2>
+  <div class="preparation-progress">
+    <span class="complete">✓ Queued</span><span class="{{ 'active' if workspace_state == 'preparing' else '' }}">Preparing</span><span>Ready</span>
+  </div>
+  {% if workspace_state == 'preparing' %}<p>Your application package is being prepared. When it is ready, the completed files will appear here.</p>
+  {% else %}<p>Your application package is queued. Nothing has been submitted. Completed files will appear here when preparation finishes.</p>{% endif %}
+  <div class="actions">
+    <a class="button success" href="{{ url_for('preparation_pending', job_id=job.job_id) }}">Check again</a>
+    <a class="button" href="{{ url_for('review_next') }}">Review next new job</a>
+    {% if job.source_url %}<a class="button" target="_blank" rel="noopener" href="{{ url_for('open_posting', job_id=job.job_id) }}">VISIT JOB LISTING</a>{% endif %}
+    <a class="button" href="{{ url_for('review_job', job_id=job.job_id) }}">Job Detail</a>
+    <a class="button" href="{{ url_for('dashboard') }}">Dashboard</a>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,13 @@
+{# The Sync & Refresh control, in the navigation row after Follow-Ups, with its information popover. Shared by every page. #}
+<span class="sync-slot">
+      <form method="post" action="{{ url_for('refresh_jobs') }}" id="sync-form"><button class="button small" id="sync-button"{% if local_search.active %} disabled data-busy="1" title="A search is running; this button works again when it ends."{% endif %}>{% if local_search.active %}Search running…{% else %}Sync &amp; Refresh Jobs{% endif %}</button></form>
+  <button type="button" class="info-btn" id="sync-info" aria-label="About Sync &amp; Refresh and the last search results" aria-expanded="false" aria-controls="sync-popover" aria-haspopup="dialog">i</button>
+  <div class="sync-popover" id="sync-popover" role="dialog" aria-label="About Sync &amp; Refresh" hidden>
+  {% if local_search_enabled %}
+  <p class="sync-note" style="margin:.8rem 0 0;font-size:.9rem;opacity:.85">Sync &amp; Refresh imports any shortlist files waiting in your inbox (including an optional Google Drive mailbox), re-checks employer deadline pages, and starts a local search of the sources listed under Search details (about 5 to 15 minutes; progress shows on this page). It does not start any scheduled AI search you set up elsewhere. Sources marked Blocked, Needs credential or Not wired are <strong>not</strong> searched. New jobs arrive unscored.</p>
+  {% else %}
+  <p class="sync-note" style="margin:.8rem 0 0;font-size:.9rem;opacity:.85">Sync &amp; Refresh imports any shortlist files waiting in your inbox (including an optional Google Drive mailbox) and re-checks employer deadline pages. It does not start a new search.</p>
+  {% endif %}
+  {% if not local_search.active %}{% include "_search_status.html" %}{% endif %}
+  </div>
+</span>

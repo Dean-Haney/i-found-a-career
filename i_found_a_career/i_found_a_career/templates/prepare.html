@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel prepare-card">
+  <p class="eyebrow">YOU CHOSE APPLY</p><h1>Prepare {{ job.title }}</h1><h2>{{ job.company }}</h2>
+  <h3>Package includes</h3>
+  <div class="checklist package-list">
+    <span>✓ Targeted resume</span><span>✓ Cover letter</span><span>✓ Match analysis</span>
+    <span>✓ Interview talking points</span><span>✓ Follow-up script</span>
+  </div>
+  <h3>Public follow-up contact</h3>
+  {% if packet.contacts %}{% for contact in packet.contacts %}<p><strong>{{ contact.name or contact.organization }}</strong> · {{ contact.contact_type|replace('_', ' ')|title }}<br>{{ contact.phone or '' }}{% if contact.phone and contact.email %} · {% endif %}{{ contact.email or '' }}<br><a href="{{ contact.source_url }}" target="_blank" rel="noopener">Verified public source</a></p>{% endfor %}
+  {% elif packet.contact_status == 'research_incomplete' %}<p>No contact was verified because one or more public sources were unavailable. This does not block preparation.</p>
+  {% else %}<p>No verified public recruiter or hiring contact was found. This does not block preparation.</p>{% endif %}
+  {% if auto_mode %}
+  <p class="muted">Automatic build ({{ auto_mode }} mode): the writer model drafts, hard checks gate it, the auditor model checks every claim, then the package folder opens. Nothing is submitted.</p>
+  <form method="post" action="{{ url_for('build_application_package', job_id=job.job_id) }}" onsubmit="var b=document.getElementById('build-button');b.disabled=true;b.textContent='Starting…';">
+    <div class="actions">{% if job.source_url %}<a class="button" target="_blank" rel="noopener" href="{{ url_for('open_posting', job_id=job.job_id) }}">VISIT JOB LISTING</a>{% endif %}<a class="button" href="{{ url_for('review_job', job_id=job.job_id) }}">Back to Job Detail</a><button id="build-button" class="button primary" {% if not description_complete %}disabled{% endif %}>Build Application Package</button></div>
+  </form>
+  <form method="post" class="manual-handoff" onsubmit="document.getElementById('prepare-button').disabled=true;document.getElementById('prepare-button').textContent='Preparing…';">
+    <div class="actions"><button id="prepare-button" class="button" {% if not description_complete %}disabled{% endif %}>Copy and paste to an AI assistant instead</button></div>
+  </form>
+  {% else %}
+  <form method="post" onsubmit="document.getElementById('prepare-button').disabled=true;document.getElementById('prepare-button').textContent='Preparing…';">
+    <div class="actions">{% if job.source_url %}<a class="button" target="_blank" rel="noopener" href="{{ url_for('open_posting', job_id=job.job_id) }}">VISIT JOB LISTING</a>{% endif %}<a class="button" href="{{ url_for('review_job', job_id=job.job_id) }}">Back to Job Detail</a><button id="prepare-button" class="button primary" {% if not description_complete %}disabled{% endif %}>Build application package</button></div>
+  </form>
+  {% endif %}
+  {% if not description_complete %}<p class="inline-warning">Return to the job and add the full description before building.</p>{% endif %}
+</section>
+{% endblock %}

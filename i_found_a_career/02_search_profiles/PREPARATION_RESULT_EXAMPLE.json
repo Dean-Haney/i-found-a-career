@@ -1,0 +1,9 @@
+{
+  "match": {"score": 80, "recommendation": "APPLY", "strengths": ["Verified strength"], "gaps": [], "risks": [], "rationale": "Evidence-based rationale."},
+  "resume": {"headline": "Target headline", "summary": "Verified summary.", "competencies": ["SQL"], "roles": [{"experience_id": "role_01_example", "bullets": [{"text": "Evidence-based bullet.", "source_fact_ids": ["role_01_fact_01"]}]}]},
+  "interview_opening": "Short evidence-based opening.",
+  "interview_points": ["Talking point"],
+  "interview_questions": ["Question to ask?"],
+  "follow_up_script": "Short professional follow-up script.",
+  "cover_letter": "Restrained cover-letter body using verified facts only."
+}

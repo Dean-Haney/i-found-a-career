@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Import shortlist — I FOUND A CAREER{% endblock %}
+{% block content %}
+<section class="panel form-panel">
+  <p class="eyebrow">MORNING JOB SHORTLIST</p><h1>Import the whole list</h1>
+  <p>Paste all jobs at once. Each job needs labeled <strong>Company:</strong> and <strong>Title:</strong> lines.</p>
+  <form method="post" class="form-grid">
+    <label class="full">Morning shortlist<textarea name="shortlist" rows="24" required placeholder="Company: Example Company&#10;Title: Data Analyst&#10;Location: Remote&#10;Pay: $50/hour&#10;URL: https://...&#10;Description: SQL reporting and Python automation..."></textarea></label>
+    <div class="full actions"><a class="button" href="{{ url_for('dashboard') }}">Cancel</a><button class="button primary">Import all jobs</button></div>
+  </form>
+</section>
+{% endblock %}

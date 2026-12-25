@@ -1,0 +1,14 @@
+{
+  "agent_name": "I FOUND A CAREER",
+  "interface": "local_web",
+  "intelligence_provider": "manual_gpt_handoff",
+  "paid_api_enabled": false,
+  "search_schedule": "weekdays_0800_local",
+  "interface_schedule": "weekdays_1000_local",
+  "human_review_required": true,
+  "allow_application_submission": false,
+  "allow_external_contact": false,
+  "baseline_resume": "01_baseline_resume/REPLACE_WITH_YOUR_BASELINE_RESUME.docx",
+  "google_drive_inbox": "",
+  "timezone": "America/Los_Angeles"
+}

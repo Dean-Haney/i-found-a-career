@@ -1,0 +1,12 @@
+{
+  "target_roles": ["Data Analyst", "Reporting Analyst"],
+  "preferred_arrangements": ["full-time", "contract"],
+  "preferred_workplace": ["onsite", "hybrid", "remote"],
+  "preferred_locations": ["Sampleville, Exampleland"],
+  "target_hourly_when_listed": 40,
+  "schedule_notes": "Blank fields mean no restriction.",
+  "distance_notes": "",
+  "review_required": true,
+  "search_strategy": "",
+  "compensation_policy": "The target is a target, not a hard minimum."
+}

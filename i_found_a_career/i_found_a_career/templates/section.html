@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+{% if name == 'shortlist' %}<div class="next-bar">Let’s find the next right thing.</div>
+<section class="stats">
+  <article><strong>{{ counts.New }}</strong><span>New</span></article>
+  <article><strong>{{ counts.Viewed }}</strong><span>Viewed</span></article>
+  <article><strong>{{ counts.Saved }}</strong><span>Saved</span></article>
+  <article class="applied"><strong>{{ counts.Applied }}</strong><span>Applied</span><small>{{ counts.AppliedToday }} today</small></article>
+</section>{% endif %}
+<section class="panel">
+  {% if name != 'shortlist' %}<h2>{{ title }}</h2>{% endif %}
+  {% if name in ['shortlist', 'saved'] %}
+    {% if name == 'saved' %}<p class="note">Newest date found comes first. Within each date, government openings are listed first; match scores do not change.</p>{% endif %}
+    {% for heading, jobs in groups %}
+      {% if heading and jobs %}<h3>{{ heading }} ({{ jobs|length }}){% set when = added_label(jobs) %}{% if when %} <span class="added-time">· {{ when }}</span>{% endif %}</h3>{% endif %}
+      {% if jobs %}<div class="job-list">{% for job in jobs %}
+        <a class="job-row" href="{{ url_for('review_job', job_id=job.job_id) }}">
+          <div><strong>{{ job.title }}</strong><span>{{ job.company }}</span><span class="event-date">FOUND {{ job.found_event_date }}</span></div>
+          <div class="job-row-meta"><div class="job-row-location">{{ job.location or 'Location not listed' }}</div>
+            <span class="pill">{{ job.badge }}</span>{% if job.availability_view and job.availability_view.label %}<span class="pill deadline-{{ job.availability_view.state }}" title="{{ job.availability_view.evidence|e }}">{{ job.availability_view.label }}</span>{% endif %}{% if is_government(job) %}<span class="pill">government</span>{% endif %}{% if job.closed_indicator %}<span class="pill">post closed</span>{% endif %}</div>
+        </a>{% endfor %}</div>{% endif %}
+    {% endfor %}
+    {% if not groups|map('last')|map('length')|sum %}<div class="empty">{{ 'No new jobs are waiting for review.' if name == 'shortlist' else 'You have not saved any jobs.' }}</div>{% endif %}
+  {% else %}
+    {% if name == 'documents' %}
+      <h3>Baseline résumé</h3>
+      {% for f in baselines %}<p><a href="{{ url_for('baseline_file', filename=f) }}">{{ f }}</a></p>{% else %}<div class="empty">No baseline résumé found.</div>{% endfor %}
+      <h3>Application packages</h3>
+    {% elif name == 'follow-ups' %}
+      <p class="note">Applications you marked as submitted, oldest first. Nothing is sent and no reminder is scheduled.</p>
+    {% endif %}
+    {% if items %}<div class="job-list">{% for item in items %}
+      <div class="job-row">
+        <div><strong>{{ item.title }}</strong><span>{{ item.company }}</span>
+          <span class="event-date">{% if item.submitted %}APPLIED {{ item.submitted_date }}{% else %}PREPARED {{ item.prepared_date }}, not submitted{% endif %}</span>
+          {% if item.problem %}<span>{{ item.problem }}</span>{% endif %}</div>
+        <div class="job-row-meta">
+          {% if name == 'follow-ups' and item.days_since is not none %}<span class="pill">{{ item.days_since }} days ago</span>{% endif %}
+          {% if name == 'follow-ups' and item.has_recruiter %}<a href="{{ url_for('package_file', folder=item.folder, filename='recruiter_contact.md') }}">Recruiter contact notes</a>{% endif %}
+          {% if name == 'interviews' and item.has_brief %}<a href="{{ url_for('package_file', folder=item.folder, filename='interview_brief.md') }}">Interview brief</a>{% endif %}
+          {% if name == 'documents' %}{% for f in item.documents %}<a href="{{ url_for('package_file', folder=item.folder, filename=f) }}">{{ f }}</a>{% else %}<span>No documents</span>{% endfor %}{% endif %}
+          {% if name == 'applications' %}<span class="pill">{{ 'applied' if item.submitted else 'ready to submit' }}</span>{% endif %}
+        </div>
+      </div>{% endfor %}</div>
+    {% else %}<div class="empty">Nothing here yet.</div>{% endif %}
+  {% endif %}
+</section>
+{% endblock %}

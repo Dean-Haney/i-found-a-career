@@ -1,0 +1,6 @@
+{
+  "mode": "direct",
+  "quiet_hours": {"timezone": "America/Los_Angeles", "start": "06:20", "end": "13:15", "weekdays_only": true},
+  "min_free_ram_gb": 2.0,
+  "hard_stop_free_ram_gb": 1.0
+}

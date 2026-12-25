@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Approve profile — I FOUND A CAREER{% endblock %}
+{% block content %}
+<section class="onboarding-head">
+  <p class="eyebrow">FIRST LAUNCH · STEP {{ step_number }} OF {{ step_count }}</p>
+  <h1>Review before the agent uses anything.</h1>
+  <p>This becomes the factual boundary for future résumé drafts. Preferences describe what you want; experience describes what you have done.</p>
+  <div class="progress"><span style="width:100%"></span></div>
+</section>
+<section class="panel review-summary">
+  <h2>{{ state.identity.name }}</h2><p>{{ state.identity.location }} · {{ state.identity.email }} · {{ state.identity.phone }}</p>
+  <h3>Target work</h3><ul>{% for item in state.preferences.target_roles %}<li>{{ item }}</li>{% endfor %}</ul>
+  <h3>Verified roles</h3>{% for role in state.experience %}<article class="review-role"><strong>{{ role.title }} — {{ role.employer }}</strong><span>{{ role.dates }}</span><ul>{% for fact in role.facts %}<li>{{ fact.text }}</li>{% endfor %}</ul></article>{% endfor %}
+  {% if state.skills %}<h3>Skills</h3><p>{{ state.skills|join(' · ') }}</p>{% endif %}
+  <h3>How applications get written</h3>
+  <p><strong>Copy and paste (works now, no extra cost):</strong> the app writes a prompt, you paste it into an AI assistant you already use (for example ChatGPT, Claude, Gemini or Grok), then paste the answer back. If one reaches its usage limit, the same prompt works in another. No particular subscription is required.</p>
+  <p><strong>Local models (optional):</strong> with Ollama installed on this computer the app can draft packages itself. See AI_SETUP.md. Paid API access is not used.</p>
+  <p>The prompt contains your approved facts and preferences. Whatever you paste goes to the company that runs that assistant.</p>
+  <form method="post">
+    <label class="approval"><input type="checkbox" name="approved" value="yes" required> I confirm these are factual claims I can support and explain.</label>
+    <div class="decision-bar"><a class="button" href="{{ url_for('onboarding_step', step='experience') }}">Back and edit</a><button class="button primary" type="submit">Approve and open my dashboard</button></div>
+  </form>
+</section>
+{% endblock %}

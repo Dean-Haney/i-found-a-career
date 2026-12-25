@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Work preferences — I FOUND A CAREER{% endblock %}
+{% block content %}
+<section class="onboarding-head">
+  <p class="eyebrow">FIRST LAUNCH · STEP {{ step_number }} OF {{ step_count }}</p>
+  <h1>What kind of work do you want?</h1>
+  <p>These preferences decide which jobs the built-in search keeps and how they are scored; they do not become claims on your résumé.</p>
+  <div class="progress"><span style="width:60%"></span></div>
+</section>
+{% set prefs = state.get('preferences', {}) %}
+<form class="panel form-panel" method="post">
+  <div class="form-grid">
+    <label class="full">Target job titles<textarea name="target_roles" rows="3" required placeholder="Customer Service Representative&#10;Data Analyst">{{ prefs.get('target_roles', [])|join('\n') }}</textarea></label>
+    <fieldset class="full choice-field"><legend>Workplace</legend>
+      {% for item in ['Remote', 'Hybrid', 'Onsite'] %}<label><input type="checkbox" name="workplace" value="{{ item|lower }}" {% if item|lower in prefs.get('workplace', []) %}checked{% endif %}> {{ item }}</label>{% endfor %}
+    </fieldset>
+    <label class="full">Preferred locations, one per line as City, State (the built-in search uses these)<textarea name="locations" rows="2" placeholder="Springfield, IL&#10;Decatur, IL">{{ prefs.get('locations', [])|join('\n') }}</textarea></label>
+    <label>Minimum pay<input name="minimum_pay" value="{{ prefs.get('minimum_pay', '') }}" placeholder="$25/hour or $60,000/year"></label>
+    <label>Maximum commute<input name="commute_limit" value="{{ prefs.get('commute_limit', '') }}" placeholder="30 minutes"></label>
+    <label class="full">Job titles to skip (optional, one per line)<textarea name="exclude_titles" rows="2">{{ prefs.get('exclude_titles', [])|join('\n') }}</textarea></label>
+    <label class="full">Preferred working hours<input name="schedule" value="{{ prefs.get('schedule', '') }}" placeholder="Weekdays; no overnight shifts"></label>
+    <label class="full">Anything else the search should respect<textarea name="notes" rows="3">{{ prefs.get('notes', '') }}</textarea></label>
+  </div>
+  <p class="privacy-note">Working hours describe the job you want. When the app <em>searches</em> is separate: it searches when you press Sync &amp; Refresh Jobs. Running it on a timer is optional and is set up in Windows, not here.</p>
+  <div class="decision-bar"><a class="button" href="{{ url_for('onboarding_step', step='resume') }}">Back</a><button class="button primary" type="submit">Continue to experience</button></div>
+</form>
+{% endblock %}

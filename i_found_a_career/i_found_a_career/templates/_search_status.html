@@ -1,0 +1,69 @@
+{# The search status block: the live progress while a search runs; the last results, coverage and diagnostics otherwise. Rendered once per page. #}
+{% set ls = local_search %}
+<section class="panel" id="search-status" data-state="{{ ls.state }}" data-url="{{ url_for('api_local_search') }}" style="padding:20px 28px">
+  <p class="eyebrow">SEARCH STATUS</p>
+  {% if ls.active %}
+  <p style="margin:.2rem 0" role="status" aria-live="polite"><strong id="ss-headline">{% if ls.importing %}Importing the candidates{% else %}Searching{% endif %}</strong> · <span id="ss-current">{{ ls.current }}</span></p>
+  <progress id="ss-bar" max="100" value="{{ ls.percent }}" style="width:100%;height:14px;accent-color:#1a5c46" aria-label="Search progress"></progress>
+  <p style="margin:.3rem 0"><span id="ss-done">{{ ls.sources_done }}</span> of {{ ls.sources_total }} sources finished · <strong id="ss-cand">{{ ls.new_total }}</strong> candidates found so far, <strong>not imported yet</strong> (they are imported when the search ends) · <span id="ss-elapsed">{{ ls.elapsed }}</span> s</p>
+  {% elif ls.state == 'finished' %}
+  <p style="margin:.2rem 0"><strong>Last search finished</strong> {{ ls.finished_at|localstamp }} · {{ ls.candidates }} candidates found → <strong>{{ ls.imported_added }} imported</strong>, {{ ls.imported_known }} already known. Imported jobs are unscored (they show "scoring required").{% if ls.import and ls.import.message %} {{ ls.import.message }}{% endif %}</p>
+  {% elif ls.state in ('error', 'interrupted') %}
+  <p class="collection-status error" style="margin:.4rem 0"><strong>The last search did not finish.</strong> {{ ls.error or ls.note }} Nothing from that run was imported.</p>
+  {% else %}
+  <p style="margin:.2rem 0">No search has run yet. Click Sync &amp; Refresh Jobs to start one.</p>
+  {% endif %}
+  {% if collection %}<p style="margin:.3rem 0;font-size:.9rem;opacity:.85">Last import: {{ collection.finished_at|localstamp or 'unknown' }} · {{ collection.added or 0 }} new · {{ collection.updated or 0 }} seen again · {{ collection.files_rejected or 0 }} rejected</p>{% endif %}
+  <p style="margin:.3rem 0;font-size:.9rem;opacity:.85">Last scheduled AI search:
+    {% if discovery.report and discovery.report.measured %}{{ discovery.report.run_date }} · {{ discovery.report.measured.new_discoveries }} new · {{ discovery.report.measured.known_jobs_returned_in_jobs }} already known{% else %}no report yet{% endif %}</p>
+  {% if ls.complete %}
+  <p style="margin:.3rem 0"><strong>Coverage:</strong> every required job source was searched in the last run.</p>
+  {% else %}
+  <p style="margin:.3rem 0"><strong>Coverage is INCOMPLETE:</strong> {{ ls.missing_count }} of {{ ls.listing_count }} required job sources were not searched by this button. A scheduled AI search is separate and is not counted here.</p>
+  {% endif %}
+  {% if profile_warning or (discovery.feedback_file and discovery.feedback_file.error) %}<p style="margin:.3rem 0"><strong>1 item needs attention</strong> (see Search details).</p>{% endif %}
+  <details id="search-details" style="margin-top:.6rem">
+    <summary style="cursor:pointer;font-weight:600">Search details</summary>
+    <p class="eyebrow" style="margin-top:1rem">SOURCE COVERAGE</p>
+  <table style="width:100%;border-collapse:collapse;font-size:.9rem" aria-label="Source coverage">
+    <thead><tr style="text-align:left"><th>Source</th><th>This button's search</th><th>Last scheduled AI search</th></tr></thead>
+    <tbody>
+    {% for row in local_search.rows %}
+      <tr style="vertical-align:top;border-top:1px solid rgba(128,128,128,.3)">
+        <td><strong>{{ row.label }}</strong>{% if row.kind == 'research' %} <em>(research)</em>{% endif %}<br><span style="opacity:.75">{{ row.method }}</span></td>
+        <td><strong>{{ row.status_label }}</strong><br>{{ row.detail }}
+          {% if row.counts and row.counts.listed is defined %}<br><span style="opacity:.75">{{ row.counts.listed }} listed · {{ row.counts.new }} new · {{ row.counts.known }} already known · {{ row.counts.title_filtered }} other roles · {{ row.counts.location_filtered }} outside the location rule{% if row.counts.uncertain_location %} · {{ row.counts.uncertain_location }} location unclear (flagged){% endif %}{% if row.counts.short_description %} · {{ row.counts.short_description }} description too short{% endif %}{% if row.counts.recently_rejected %} · {{ row.counts.recently_rejected }} read lately and skipped (retry later){% endif %}</span>{% endif %}
+          {% if row.sub %}<details><summary>{{ row.sub|length }} parts</summary><ul style="margin:.3rem 0 0 1rem">{% for part in row.sub %}<li>{{ part.name }}: {{ part.status }}{% if part.detail %} ({{ part.detail }}){% endif %}{% if part.listed %} · {{ part.listed }} listed{% endif %}</li>{% endfor %}</ul></details>{% endif %}</td>
+        <td style="opacity:.85">{{ row.scheduled.text }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+    {% if collection and collection.message %}<section class="collection-status {{ 'success' if collection.status in ['success', 'waiting'] else 'error' }}"><strong>Last refresh status:</strong> {{ collection.message }}</section>
+    {% elif not collection %}<section class="collection-status info"><strong>Refresh status:</strong> No import has been recorded yet.</section>{% endif %}
+    {% if profile_warning %}<section class="collection-status error"><strong>{{ profile_warning }}</strong></section>{% endif %}
+    {% if discovery %}
+    <section class="collection-status {{ 'success' if discovery.consumption.state == 'verified' else 'info' }}">
+      <strong>Already-seen list:</strong>
+      {% if discovery.feedback_file and discovery.feedback_file.generated_at %}written {{ discovery.feedback_file.generated_at|localstamp }} · {{ discovery.feedback_file.job_count }} jobs{% elif discovery.feedback_file and discovery.feedback_file.error %}NOT written: {{ discovery.feedback_file.error }}{% else %}not written yet{% endif %}
+      · {{ discovery.consumption.message }}
+    </section>
+    {% endif %}
+  </details>
+</section>
+<script>
+(function () {
+  var box = document.getElementById("search-status");
+  if (!box || box.dataset.state !== "running") return;
+  var set = function (id, v) { var e = document.getElementById(id); if (e) e.textContent = v; };
+  var tick = function () {
+    fetch(box.dataset.url, {cache: "no-store"}).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.active) { location.reload(); return; }          // the search ended: reload so the counts and the job list show the import
+      set("ss-current", d.current); set("ss-cand", d.new_total); set("ss-elapsed", d.elapsed); set("ss-done", d.sources_done);
+      set("ss-headline", d.importing ? "Importing the candidates" : "Searching");
+      var bar = document.getElementById("ss-bar"); if (bar) bar.value = d.percent;
+    }).catch(function () {});
+  };
+  setInterval(tick, 3000);
+})();
+</script>

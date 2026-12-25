@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">GOOD MORNING, {{ first_name|upper }}</p>
+  <h1>Let’s find the next right thing.</h1>
+  <p>{{ active|length }} active opportunities are waiting for review.</p>
+  <div class="actions">
+    {% if active %}<a class="button primary" href="{{ url_for('review_next') }}">Start reviewing</a>
+    {% else %}<button class="button primary" disabled>No active jobs to review</button>{% endif %}
+    <a class="button" href="{{ url_for('new_job') }}">Add one job</a>
+  </div>
+</section>
+<section class="stats">
+  <article><strong>{{ counts.New }}</strong><span>New</span></article>
+  <article><strong>{{ counts.Viewed }}</strong><span>Viewed</span></article>
+  <article><strong>{{ counts.Building }}</strong><span>Building</span></article>
+  <article><strong>{{ counts.Built }}</strong><span>Built</span></article>
+  {% if counts.Reconsider %}<article><strong>{{ counts.Reconsider }}</strong><span>Reconsider</span></article>{% endif %}
+  <article><strong>{{ counts.Saved }}</strong><span>Saved</span></article>
+  <article class="applied"><strong>{{ counts.Applied }}</strong><span>Applied</span><small>{{ counts.AppliedToday }} today</small></article>
+</section>
+<section class="panel">
+  <p class="eyebrow">PIPELINE</p><h2>Jobs in motion</h2>
+  {% set all_jobs = active %}
+  {% if all_jobs %}
+    <div class="job-list">
+    {% for job in all_jobs %}
+      {% set job_url = url_for('review_job', job_id=job.job_id) %}
+      <a class="job-row" href="{{ job_url }}">
+        <div><strong>{{ job.title }}</strong><span>{{ job.company }}</span><span class="event-date">FOUND {{ job.found_event_date }}</span></div>
+        {% set effective_state = job.workspace_state|default(job.status, true)|lower %}
+{% set is_applied = effective_state == 'applied' or job.status|default('')|lower == 'applied' or job.applied_at|default(None) %}
+<div class="job-row-meta">
+  <div class="job-row-location">{{ job.location or 'Location not listed' }}</div>
+  <div class="job-row-actions">
+    <span class="pill">{{ job.badge }}</span>{% if job.availability_view and job.availability_view.label and not is_applied %}<span class="pill deadline-{{ job.availability_view.state }}" title="{{ job.availability_view.evidence|e }}">{{ job.availability_view.label }}</span>{% endif %}{% if job.get("needs_review") %}<span class="pill" style="background:#b45309;color:#fff">Needs review</span>{% endif %}
+    {% if job.closed_indicator and not is_applied and not (job.availability_view and job.availability_view.state == 'closed') %}<span class="pill">post closed</span>{% endif %}
+    {% if not is_applied and effective_state not in ['ready', 'applied'] and not job.pre_application_match %}<span class="pill">scoring required</span>{% endif %}
+    {% if not is_applied %}<form method="post" action="{{ url_for('delete_job', job_id=job.job_id) }}" class="dashboard-delete-job" onclick="event.stopPropagation();" onsubmit="event.stopPropagation();return confirm('Delete this job record? This cannot be undone.');"><input type="hidden" name="confirm_delete" value="DELETE"><button type="submit" class="dashboard-delete-button">Delete</button></form>{% endif %}
+    {% if job.workspace_event_date %}<span class="job-row-event-date">{{ job.workspace_event_date }}</span>{% endif %}
+  </div>
+</div>
+      </a>
+    {% endfor %}
+    </div>
+  {% else %}<div class="empty">No active jobs are waiting. Saved jobs are under Saved Opportunities and applied jobs under Application Tracker. Refresh Jobs will import any shortlist file currently waiting in the incoming folder. If no source file exists, the status above will say so explicitly.</div>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}AI Handoff — {{ job.title }}{% endblock %}
+{% block content %}
+<section class="panel prepare-card">
+  <p class="eyebrow">AI HANDOFF</p>
+  <h1>{{ job.title }}</h1>
+  <h2>{{ job.company }}</h2>
+  <p>Copy this complete prompt into the AI assistant you use (ChatGPT, Claude, Gemini, Grok or another). It should return the targeted résumé, cover letter, match analysis, interview talking points, and follow-up script.</p>
+  <div class="actions">
+    <button class="button primary" type="button" onclick="navigator.clipboard.writeText(document.getElementById('gpt-prompt').value);this.textContent='Prompt copied';">Copy prompt</button>
+    {% if job.source_url %}<a class="button" target="_blank" rel="noopener" href="{{ url_for('open_posting', job_id=job.job_id) }}">VISIT JOB LISTING</a>{% endif %}
+    <a class="button" href="{{ url_for('review_job', job_id=job.job_id) }}">Back to Job Detail</a>
+  </div>
+  <textarea id="gpt-prompt" readonly rows="18">{{ prompt }}</textarea>
+  <hr>
+  <h3>Return the result here</h3>
+  <p>When the assistant returns one JSON object, paste it below or upload the JSON file. The application package will be created only after validation.</p>
+  <form method="post" action="{{ url_for('preparation_result', job_id=job.job_id) }}" enctype="multipart/form-data">
+    <label for="result-json">JSON result</label>
+    <textarea id="result-json" name="result_json" rows="10" placeholder="Paste the complete JSON your assistant returned here"></textarea>
+    <label for="result-file">Or upload the JSON result</label>
+    <input id="result-file" type="file" name="result_file" accept="application/json,.json">
+    <div class="actions"><button class="button primary" type="submit">Build application package</button></div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Building — {{ job.title }}{% endblock %}
+{% block content %}
+<section class="panel prepare-card" id="build-panel" data-status-url="{{ url_for('build_status', job_id=job.job_id) }}">
+  <p class="eyebrow">BUILD APPLICATION PACKAGE</p>
+  <h1>{{ job.title }}</h1><h2>{{ job.company }}</h2>
+  <p id="build-stage"><strong>{{ run.get('stage') or 'Starting' }}</strong></p>
+  <p id="build-detail" class="muted">{{ run.get('detail') or '' }}</p>
+  <p id="build-counts" class="muted"></p>
+  <p id="build-error" class="inline-warning" style="display:none"></p>
+  <div class="actions">
+    <a class="button" href="{{ url_for('review_job', job_id=job.job_id) }}">Back to Job Detail</a>
+    <a id="build-retry" class="button primary" style="display:none" href="{{ url_for('prepare_options', job_id=job.job_id) }}">Try again</a>
+  </div>
+  <p class="muted">This page updates itself. You can leave it; the build continues until it finishes or fails, and the job shows Building while it runs.</p>
+</section>
+<script>
+(function () {
+  var panel = document.getElementById('build-panel'), url = panel.dataset.statusUrl;
+  function tick() {
+    fetch(url, {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
+      document.getElementById('build-stage').innerHTML = '<strong>' + (d.stage || 'Starting') + '</strong>';
+      document.getElementById('build-detail').textContent = d.detail || '';
+      document.getElementById('build-counts').textContent = 'Writer attempts: ' + (d.writes || 0) + ' · Audits: ' + (d.audits || 0);
+      if (d.status === 'completed' && d.ready_url) { window.location = d.ready_url; return; }
+      if (d.status === 'failed' || d.status === 'interrupted') {
+        var e = document.getElementById('build-error'); e.textContent = d.error || 'The build did not finish.'; e.style.display = 'block';
+        document.getElementById('build-retry').style.display = 'inline-block'; return;
+      }
+      setTimeout(tick, 2000);
+    }).catch(function () { setTimeout(tick, 4000); });
+  }
+  tick();
+})();
+</script>
+{% endblock %}

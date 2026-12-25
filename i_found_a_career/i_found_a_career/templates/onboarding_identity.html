@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Your identity — I FOUND A CAREER{% endblock %}
+{% block content %}
+<section class="onboarding-head">
+  <p class="eyebrow">FIRST LAUNCH · STEP {{ step_number }} OF {{ step_count }}</p>
+  <h1>Let’s build your career workspace.</h1>
+  <p>Start with the contact information you want used in your résumé drafts. Everything stays in this local project folder.</p>
+  <div class="progress"><span style="width:20%"></span></div>
+</section>
+<form class="panel form-panel" method="post">
+  <div class="form-grid">
+    <label class="full">Full name<input name="name" required value="{{ state.get('identity', {}).get('name', '') }}" autocomplete="name"></label>
+    <label>Email<input name="email" type="email" value="{{ state.get('identity', {}).get('email', '') }}" autocomplete="email"></label>
+    <label>Phone<input name="phone" value="{{ state.get('identity', {}).get('phone', '') }}" autocomplete="tel"></label>
+    <label class="full">Where you live, as City, State (used to judge which remote jobs you can take)<input name="location" placeholder="Springfield, IL" value="{{ state.get('identity', {}).get('location', '') }}"></label>
+  </div>
+  <div class="decision-bar"><button class="button primary" type="submit">Continue to résumé</button></div>
+</form>
+{% endblock %}

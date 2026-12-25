@@ -1,0 +1,31 @@
+  <p id="sync-progress" class="sync-note" role="status" aria-live="polite" hidden style="margin:.4rem 0 0;font-weight:600;text-align:center">Syncing…</p>
+<script>
+(function () {
+  var form = document.getElementById("sync-form"), button = document.getElementById("sync-button"), note = document.getElementById("sync-progress"), timer = null;
+  if (!form) return;
+  form.addEventListener("submit", function () {
+    var started = Date.now();
+    button.textContent = "Syncing…";
+    button.setAttribute("aria-busy", "true");
+    note.hidden = false;
+    note.textContent = "Syncing Google Drive, importing the morning search, then checking deadline pages (about a minute), then the local search starts. Keep this page open; the results appear here when it finishes.";
+    timer = setInterval(function () { note.textContent = "Still working… " + Math.round((Date.now() - started) / 1000) + " s. Keep this page open; the results appear here when it finishes."; }, 1000);
+    setTimeout(function () { button.disabled = true; }, 0);       // after the submit starts, so a second click cannot start another run
+  });
+  window.addEventListener("pageshow", function () {              // coming back with the Back button must not leave a dead button
+    if (timer) clearInterval(timer);
+    if (button.dataset.busy === "1") return;                      // a search is still running: the button stays off
+    button.disabled = false; button.textContent = "Sync & Refresh Jobs"; button.removeAttribute("aria-busy"); note.hidden = true;
+  });
+})();
+</script>
+<script>
+(function () {
+  var b = document.getElementById("sync-info"), p = document.getElementById("sync-popover");
+  if (!b || !p) return;
+  var close = function (back) { p.hidden = true; b.setAttribute("aria-expanded", "false"); if (back) b.focus(); };
+  b.addEventListener("click", function (e) { e.stopPropagation(); var open = p.hidden; p.hidden = !open; b.setAttribute("aria-expanded", open ? "true" : "false"); });
+  document.addEventListener("click", function (e) { if (!p.hidden && !p.contains(e.target) && e.target !== b) close(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !p.hidden) close(true); });
+})();
+</script>

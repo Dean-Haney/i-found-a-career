@@ -1,0 +1,16 @@
+I FOUND A CAREER V1.12 - QUICK START (beta)
+
+YOU NEED: Windows 10 or 11, Python 3.11 or newer, and your resume (.docx or text-based PDF; scanned images are not read).
+
+INSTALL AND START: see README_FIRST.txt.
+
+FIRST LAUNCH
+1. Name, and City, State where you live.  2. Upload your resume.  3. Say what work you want.
+4. Correct the suggested work history, skills and education.  5. Approve.
+
+LIMITS
+- Resume reading is a best guess. Check every field.
+- The built-in search is U.S.-only and incomplete. You can add any job by hand.
+- Applications are drafted by an AI assistant you paste into (or optional local models). Read every draft.
+
+FEEDBACK: note the screen, button and exact message. Remove private information from screenshots.

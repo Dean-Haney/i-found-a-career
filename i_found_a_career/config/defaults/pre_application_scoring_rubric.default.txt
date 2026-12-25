@@ -1,0 +1,75 @@
+I FOUND A CAREER - PRE-APPLICATION SCORING RUBRIC V1 (SHIPPED GENERIC DEFAULT)
+Generic scoring specification for every opportunity source. Copy to
+config/pre_application_scoring_rubric.txt and adapt the preference-dependent
+factors (F, G, H) to your own WORK PREFERENCES. The installer copies this file
+only when no local rubric exists; it never overwrites one.
+
+CORE RULES
+1. Evidence only. A requirement earns credit only when the APPROVED FACTUAL
+   PROFILE documents it. Never infer or assume experience to improve a score.
+2. Titles score zero. A job title earns and loses nothing. Score the actual
+   duties and requirements. An unusual title is never a penalty.
+3. Missing evidence is not a documented mismatch. If the posting mentions
+   something the profile does not document, it is normally a GAP, not proof
+   the candidate cannot do it. Hard caps apply only where the requirement
+   itself establishes an actual disqualifying qualification.
+4. Anything that could only be satisfied by making a claim listed in
+   PROHIBITED CLAIMS is always a gap, never a strength.
+
+FACTORS (100 points)
+A. Work performed (35) - How closely the day-to-day duties match work the
+   candidate has verifiably performed. Judge the work itself, not the title or
+   the tool names.
+B. Required skills and tools (20) - Share of explicitly REQUIRED skills/tools
+   documented in the profile. Preferred items count at half weight. An
+   undocumented but learnable named platform reduces this factor only; it is
+   a gap.
+C. Domain and systems familiarity (10) - Credit when the role centers on work
+   or systems the profile documents.
+D. Seniority and experience requirements (10) - Required years and level versus
+   documented history.
+E. Industry/domain overlap (5) - Same or adjacent industry documented in the
+   profile.
+F. Compensation (10) - Based on listed pay against the target in WORK
+   PREFERENCES; annual figures convert at 2,080 hours per year.
+     at or above target ........................ 10
+     80%-99% of target ......................... 7
+     60%-79% of target ......................... 4
+     below 60% of target ....................... 0
+     not listed, or no target stated ........... 5
+   A target is not a hard minimum. Compensation never caps the total.
+   Below-target pay is reflected only in this factor's points. Do not list it
+   as a risk.
+G. Location (7) - Full points when the location satisfies WORK PREFERENCES
+   (preferred locations, or remote when remote is acceptable). When WORK
+   PREFERENCES state no location restriction, award full points.
+H. Employment arrangement (3) - Full points when the arrangement is one the
+   WORK PREFERENCES accept. When none are stated, award full points.
+
+HARD RULES (caps applied after factor totals)
+1. Onsite or hybrid outside every location WORK PREFERENCES accept, when
+   preferences state locations: cap at 49.
+2. Essential qualification mismatch: if the posting explicitly makes a
+   qualification indispensable (license, clearance, certification, degree,
+   legal eligibility, or equivalent) AND the verified profile establishes that
+   the candidate does not meet it: cap at 59. Do NOT apply this cap merely
+   because a named software package or domain platform is undocumented when
+   the underlying work is transferable.
+
+RECOMMENDATION (fixed by score; the label never overrides the number)
+  88-100  APPLY_FIRST
+  75-87   APPLY
+  60-74   SAVE
+  0-59    PASS
+
+OUTPUT (pre_application_match, exactly these fields)
+- score: integer 0-100 after caps.
+- recommendation: from the table above.
+- strengths: specific overlaps, each tied to documented profile facts.
+- gaps: requirements the profile does not document, stated honestly.
+- risks: genuine tradeoffs such as schedule, eligibility, contract duration,
+  travel, or commute. Acceptable workplace or employment arrangements are
+  never risks by themselves. Below-target pay is never a risk; factor F
+  already scores it.
+- rationale: two or three sentences explaining the score, naming any hard rule
+  that capped it.

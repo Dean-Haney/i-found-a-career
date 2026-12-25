@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Verified experience — I FOUND A CAREER{% endblock %}
+{% block content %}
+<section class="onboarding-head">
+  <p class="eyebrow">FIRST LAUNCH · STEP {{ step_number }} OF {{ step_count }}</p>
+  <h1>Approve the facts the agent may use.</h1>
+  <p>Enter employment, projects, self-directed work, or service that you can truthfully explain. Put each factual bullet on its own line.</p>
+  <div class="progress"><span style="width:80%"></span></div>
+</section>
+<form class="panel form-panel" method="post">
+  {% if suggested %}<p class="inline-warning"><strong>Suggested from your résumé.</strong> Check every field, correct mistakes and delete anything that is not true. Nothing is saved until you continue, and nothing counts as fact until you approve it on the next screen.</p>{% endif %}
+  <details class="resume-reference"><summary>View text extracted from {{ state.get('resume_filename', 'your résumé') }}</summary><pre>{{ resume_text }}</pre></details>
+  <div id="roles">
+  {% set roles = state.get('experience', []) %}
+  {% for role in roles if roles %}
+    <section class="role-card">
+      <button class="remove-role" type="button" aria-label="Remove role">×</button>
+      <div class="form-grid">
+        <label>Employer or project<input name="employer" required value="{{ role.employer }}"></label><label>Title or role<input name="title" required value="{{ role.title }}"></label>
+        <label>Dates<input name="dates" value="{{ role.dates }}" placeholder="2022–Present"></label><label>Location<input name="role_location" value="{{ role.location }}"></label>
+        <label class="full">Factual accomplishments<textarea name="facts" rows="6" required>{{ role.facts|map(attribute='text')|join('\n') }}</textarea></label>
+      </div>
+    </section>
+  {% else %}
+    <section class="role-card">
+      <button class="remove-role" type="button" aria-label="Remove role">×</button>
+      <div class="form-grid">
+        <label>Employer or project<input name="employer" required></label><label>Title or role<input name="title" required></label>
+        <label>Dates<input name="dates" placeholder="2022–Present"></label><label>Location<input name="role_location"></label>
+        <label class="full">Factual accomplishments<textarea name="facts" rows="6" required placeholder="Built a weekly reporting workflow in Excel.&#10;Answered customer questions by phone and email."></textarea></label>
+      </div>
+    </section>
+  {% endfor %}
+  </div>
+  <button class="button small" id="add-role" type="button">+ Add another role</button>
+  <div class="form-grid supporting-facts">
+    <label class="full">Skills (comma or new-line separated)<textarea name="skills" rows="3">{{ state.get('skills', [])|join(', ') }}</textarea></label>
+    {% set education = state.get('education', []) %}
+    {% for item in (education or [{'degree': '', 'school': ''}]) %}<label>Degree, certificate, or training<input name="degree" value="{{ item.degree }}"></label><label>School or provider<input name="school" value="{{ item.school }}"></label>{% endfor %}
+    <label class="full">Military service or community involvement<textarea name="service" rows="3">{{ state.get('service', [])|join('\n') }}</textarea></label>
+  </div>
+  <div class="decision-bar"><a class="button" href="{{ url_for('onboarding_step', step='preferences') }}">Back</a><button class="button primary" type="submit">Review my profile</button></div>
+</form>
+<template id="role-template"><section class="role-card"><button class="remove-role" type="button" aria-label="Remove role">×</button><div class="form-grid"><label>Employer or project<input name="employer" required></label><label>Title or role<input name="title" required></label><label>Dates<input name="dates"></label><label>Location<input name="role_location"></label><label class="full">Factual accomplishments<textarea name="facts" rows="6" required></textarea></label></div></section></template>
+<script>
+const roles = document.querySelector('#roles');
+document.querySelector('#add-role').addEventListener('click', () => roles.append(document.querySelector('#role-template').content.cloneNode(true)));
+roles.addEventListener('click', event => { if (event.target.classList.contains('remove-role') && roles.children.length > 1) event.target.closest('.role-card').remove(); });
+</script>
+{% endblock %}

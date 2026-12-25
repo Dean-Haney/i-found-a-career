@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}I FOUND A CAREER{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('dashboard') }}">I FOUND A CAREER</a>
+    {% if not request.endpoint or not request.endpoint.startswith('onboarding') %}<nav>
+      <a href="{{ url_for('overview') }}">Overview</a>
+      <a href="{{ url_for('review_next') }}">Review jobs</a>
+      <a class="button small" href="{{ url_for('new_job') }}">+ Add job</a>
+    </nav>{% endif %}
+  </header>
+  {% set sp = search_panel() if (not request.endpoint or not request.endpoint.startswith('onboarding')) else none %}
+  {% if sp %}{% set local_search = sp.local_search %}{% set collection = sp.collection %}{% set discovery = sp.discovery %}{% set profile_warning = sp.profile_warning %}{% set local_search_enabled = sp.local_search_enabled %}{% endif %}
+  {% if not request.endpoint or not request.endpoint.startswith('onboarding') %}<nav class="section-tabs" aria-label="Sections">
+    {% for key, label in sections %}<a href="{{ url_for('section', name=key) }}"{% if name is defined and name == key %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    {% if sp %}{% include "_sync_control.html" %}{% endif %}
+  </nav>{% if sp %}{% include "_sync_note.html" %}{% endif %}{% endif %}
+  <main class="shell">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}
+    {% endwith %}
+    {% if sp and local_search.active and request.endpoint in ('dashboard', 'section', 'overview') %}<div class="search-running">{% include "_search_status.html" %}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <script src="{{ url_for('static', filename='tcp_windows.js') }}"></script>
+  <script>TCPWIN.installZoomGuard({});</script>
+</body>
+</html>

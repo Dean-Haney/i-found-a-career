@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}{{ job.title }} — I FOUND A CAREER{% endblock %}
+{% block content %}
+{% macro action_row(position) %}
+  <div class="action-row {{ position }}">
+    <a class="button" href="{{ url_for('dashboard') }}">Back to Jobs</a>
+    {% if job.source_url %}<a class="button visit-listing" href="{{ url_for('open_posting', job_id=job.job_id) }}" target="_blank" rel="noopener">Visit Job Listing</a>{% endif %}
+    {% if job.workspace_state == 'applied' %}
+    {% if job.has_package %}<a class="button primary" href="{{ url_for('application_ready', job_id=job.job_id) }}">View Application</a>{% endif %}
+    {% else %}
+    <button form="decision-form" name="decision" value="passed" class="button danger">Pass</button>
+    <button form="decision-form" name="decision" value="closed" class="button danger">Job Closed</button>
+    {% if job.status == 'reconsider' %}<button form="decision-form" name="decision" value="never" class="button danger">Never show again</button>{% endif %}
+    <button form="decision-form" name="decision" value="saved" class="button">Save for Later</button>
+    <button form="decision-form" formaction="{{ url_for('mark_applied', job_id=job.job_id) }}" class="button success">Mark Applied</button>
+    {% if job.workspace_state == 'ready' %}<a class="button primary" href="{{ url_for('application_ready', job_id=job.job_id) }}">Open Application Package</a>
+    {% else %}<button form="decision-form" name="decision" value="apply" class="button primary" {% if closed_reason %}disabled title="POST CLOSED"{% elif not description_complete %}disabled title="Add the full job description first"{% endif %}>Prepare Application</button>{% endif %}
+    {% endif %}
+  </div>
+{% endmacro %}
+<section class="review-card">
+  {{ action_row("top") }}
+  <div class="review-top"><div><p class="eyebrow">JOB OPPORTUNITY</p><h1>{{ job.title }}</h1><h2>{{ job.company }}</h2></div><span class="score-placeholder">{{ job.badge|default("review")|upper }}</span></div>
+  {% if closed_reason %}<div class="flash error"><strong>POST CLOSED.</strong> {{ closed_reason }}<br>Scoring, application preparation, and handoff are blocked. Use Job Closed or Pass to clear it.</div>{% endif %}
+  {% if job.package_missing %}<div class="flash error"><strong>Package incomplete.</strong> Missing: {{ job.package_missing|join(', ') }}. Nothing was rebuilt or deleted.</div>{% endif %}
+  {% if job.status == 'reconsider' %}<div class="flash success">You passed this job before. It appeared again after the 21-day cooldown and is still online. Want to reconsider?</div>{% endif %}
+  <div class="facts"><span>{{ job.location or 'Location not listed' }}</span><span>{{ job.compensation or 'Compensation not listed' }}</span><span>{{ job.requisition or job.job_id }}</span>{% if job.availability_view and job.availability_view.label %}<span class="deadline-badge deadline-{{ job.availability_view.state }}">{{ job.availability_view.label }}</span>{% endif %}</div>
+  {% set av = job.availability_view %}{% if av and av.state in ['passed', 'closed', 'review'] %}<div class="deadline-warning deadline-{{ av.state }}"><strong>{{ av.label }}.</strong> {% if av.state == 'passed' %}Applications closed {{ av.detail_when }}.{% elif av.state == 'closed' %}The posting says applications are closed.{% else %}Conflicting or unclear deadline wording.{% endif %} Check the employer's page before spending time on this one. Nothing was changed; use Job Closed or Pass yourself.</div>{% endif %}
+  {% if av and (av.evidence or av.fetch_error) %}<details class="deadline-detail"><summary>Deadline evidence</summary><p>{{ av.evidence or 'No deadline text found.' }}</p><p class="muted">Source: {{ 'employer page' if av.source == 'employer_page' else 'stored posting text' }} · last checked {{ av.checked_at[:16]|replace('T', ' ') }} UTC{% if av.note %} · {{ av.note }}{% endif %}{% if av.fetch_error %} · The employer page could not be read ({{ av.fetch_error }}); that is not evidence of closure.{% endif %}</p></details>{% endif %}
+  {% if job.pre_application_match %}
+  <section class="panel pre-application-match">
+    <p class="eyebrow">PRE-APPLICATION MATCH</p>
+    <div class="score"><strong>{{ job.pre_application_match.score }}</strong><span>/100<br>{{ job.pre_application_match.recommendation|replace('_', ' ') }}</span></div>
+    <p>{{ job.pre_application_match.rationale }}</p>
+    <div class="result-grid">
+      <article><h3>Strengths</h3><ul>{% for item in job.pre_application_match.strengths %}<li>{{ item }}</li>{% else %}<li>None listed</li>{% endfor %}</ul></article>
+      <article><h3>Gaps</h3><ul>{% for item in job.pre_application_match.gaps %}<li>{{ item }}</li>{% else %}<li>None identified</li>{% endfor %}</ul></article>
+      <article><h3>Risks / tradeoffs</h3><ul>{% for item in job.pre_application_match.risks %}<li>{{ item }}</li>{% else %}<li>None identified</li>{% endfor %}</ul></article>
+    </div>
+  </section>
+  {% else %}
+  <section class="panel pre-application-match">
+    <p class="eyebrow">PRE-APPLICATION MATCH</p>
+    {% if job.workspace_state in ['ready', 'applied'] %}
+    <p>No pre-application score is stored for this opportunity. No score was manufactured from incomplete historical data.</p>
+    {% else %}
+    <p><strong>SCORING REQUIRED.</strong> Not scored yet. Get the pre-application score before deciding whether to prepare an application.</p>
+    {% if closed_reason %}<p>POST CLOSED. Scoring is blocked.</p>
+    {% elif description_complete %}<div class="actions"><a class="button primary" href="{{ url_for('score_job', job_id=job.job_id) }}">Get Score</a></div>
+    {% else %}<p>Add the full job description below first. Scoring needs it.</p>{% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
+  <div class="description"><h3>Captured job description</h3>
+    {% if snapshot %}<p class="snapshot-note">{{ snapshot.description_characters }} characters · {% if description_complete %}full description{% else %}shortlist summary only{% endif %}{% if snapshot.capture_method %} · captured via {{ snapshot.capture_method|replace('_', ' ') }}{% endif %}</p>{% endif %}
+    <pre>{{ job.description }}</pre>
+  </div>
+  {% if not description_complete %}
+  <section class="description-needed">
+    <h3>Full description needed</h3>
+    <p>The shortlist summary is useful for scanning, but it is not enough to build an accurate application package.</p>
+    <form method="post" action="{{ url_for('enrich_description', job_id=job.job_id) }}">
+      <label for="full-description">Paste the complete job description</label>
+      <textarea id="full-description" name="full_description" placeholder="Paste the complete posting here" oninput="const button=document.getElementById('save-description-button');const ready=this.value.trim().length>0;button.disabled=!ready;button.classList.toggle('primary',ready);"></textarea>
+      <div class="actions">
+        {% if job.source_url %}<button class="button primary" name="description_action" value="fetch">Load from posting</button>{% endif %}
+        <button id="save-description-button" class="button" name="description_action" value="paste" disabled>Save full description</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+  {% if job.workspace_state != 'applied' %}<form id="decision-form" method="post" action="{{ url_for('decision', job_id=job.job_id) }}"></form>{% endif %}
+  {{ action_row("bottom") }}
+</section>
+{% endblock %}

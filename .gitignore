@@ -1,0 +1,26 @@
+# Private installation data. None of it belongs in this repository.
+.venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite*
+*.log
+*.docx
+*.pdf
+*.zip
+.env
+i_found_a_career/00_profile/
+i_found_a_career/01_baseline_resume/
+i_found_a_career/03_job_queue/
+i_found_a_career/04_applications/
+i_found_a_career/05_interviews/
+i_found_a_career/06_outcomes/
+i_found_a_career/07_agent_logs/
+i_found_a_career/09_job_inbox/
+i_found_a_career/10_agent_tasks/
+i_found_a_career/11_contact_directory/
+i_found_a_career/99_private_goldens/
+i_found_a_career/APPLIED/
+i_found_a_career/runtime/
+i_found_a_career/config/*.json
+i_found_a_career/config/*.txt

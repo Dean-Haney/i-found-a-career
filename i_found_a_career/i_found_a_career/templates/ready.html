@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero ready">
+{% if application_status.submitted %}
+  <p class="eyebrow">APPLICATION SUBMITTED</p><h1>{{ job.title }}</h1><h2>{{ job.company }}</h2>
+{% else %}
+  <p class="eyebrow">APPLICATION READY &mdash; HUMAN REVIEW REQUIRED</p><h1>{{ job.title }}</h1><h2>{{ job.company }}</h2>
+{% endif %}
+{% if application_status.needs_review %}
+  <p class="flash error"><strong>NEEDS REVIEW &mdash; NOT AUDIT-APPROVED.</strong> The automatic checks passed, but {{ application_status.open_audit_findings or 0 }} audit finding(s) are still open. Read AUDIT_NOTES.md and check every sentence against your approved facts before using any document.</p>
+{% endif %}
+{% if application_status.submitted %}
+  <p>You marked this application submitted.{% if application_status.submitted_at %} Recorded: {{ application_status.submitted_at }}{% endif %}</p>
+{% else %}
+  <p>Your draft package is ready. Nothing has been submitted or sent.</p>
+{% endif %}
+  <div class="facts ready-facts"><span>{{ job.compensation or 'Compensation not listed' }}</span><span>{{ job.location or 'Location not listed' }}</span></div>
+  <div class="score"><strong>{{ result.match.score }}</strong><span>/100<br>{{ result.match.recommendation|replace('_', ' ') }}</span></div>
+  <div class="actions">{% if job.source_url %}<a class="button" target="_blank" href="{{ url_for('open_posting', job_id=job.job_id) }}">VISIT JOB LISTING</a>{% endif %}<form method="post" action="{{ url_for('open_folder', job_id=job.job_id) }}"><button class="button primary">Open application folder</button></form>{% if application_status.submitted %}<span class="button success applied-done">&#10003; APPLIED</span>{% else %}<form method="post" action="{{ url_for('mark_applied', job_id=job.job_id) }}"><button class="button success">Mark Applied</button></form>{% endif %}</div>
+</section>
+<section class="panel">
+  <p class="eyebrow">PACKAGE LOCATION</p><h2>Where your files are</h2>
+  <div class="path-row"><code id="package-path">{{ folder }}</code><button class="button small" type="button" onclick="navigator.clipboard.writeText(document.getElementById('package-path').textContent).then(()=>this.textContent='Copied!')">Copy Path</button></div>
+</section>
+<section class="result-grid">
+  <article class="panel"><p class="eyebrow">WHY IT FITS</p><ul>{% for item in result.match.strengths %}<li>{{ item }}</li>{% endfor %}</ul><p>{{ result.match.rationale }}</p></article>
+  <article class="panel"><p class="eyebrow">GAPS & RISKS</p><h3>Gaps</h3><ul>{% for item in result.match.gaps %}<li>{{ item }}</li>{% else %}<li>None identified</li>{% endfor %}</ul><h3>Risks</h3><ul>{% for item in result.match.risks %}<li>{{ item }}</li>{% else %}<li>None identified</li>{% endfor %}</ul></article>
+  <article class="panel"><p class="eyebrow">INTERVIEW OPENING</p><p>{{ result.interview_opening }}</p><h3>Talking points</h3><ul>{% for item in result.interview_points %}<li>{{ item }}</li>{% endfor %}</ul></article>
+  <article class="panel"><p class="eyebrow">FOLLOW-UP SCRIPT</p><div class="script">{{ result.follow_up_script }}</div><h3>Questions to ask</h3><ul>{% for item in result.interview_questions %}<li>{{ item }}</li>{% endfor %}</ul></article>
+</section>
+<section class="panel"><p class="eyebrow">YOUR FILES</p><h2>Application package</h2><div class="file-list">{% for file in files %}<a class="button" href="{{ url_for('application_file', job_id=job.job_id, filename=file) }}">✓ {{ file }}</a>{% endfor %}</div>{% if application_status.combined_pdf_error %}<p class="flash error">Combined PDF was not created: {{ application_status.combined_pdf_error }} The combined DOCX is in the folder; open it in Word and use Save As PDF.</p>{% endif %}</section>
+{% endblock %}

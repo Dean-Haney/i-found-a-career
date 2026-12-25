@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Your résumé — I FOUND A CAREER{% endblock %}
+{% block content %}
+<section class="onboarding-head">
+  <p class="eyebrow">FIRST LAUNCH · STEP {{ step_number }} OF {{ step_count }}</p>
+  <h1>Give the agent its factual starting point.</h1>
+  <p>Upload your current DOCX or text-based PDF résumé. The original is preserved and copied as your initial baseline.</p>
+  <div class="progress"><span style="width:40%"></span></div>
+</section>
+<form class="panel form-panel" method="post" enctype="multipart/form-data">
+  {% if state.get('resume_filename') %}<div class="saved-file"><strong>Current résumé:</strong> {{ state.resume_filename }}</div>{% endif %}
+  <label class="upload-box">Choose a résumé
+    <input name="resume" type="file" accept=".docx,.pdf" {% if not state.get('baseline_resume') %}required{% endif %}>
+    <span>DOCX or PDF · maximum 10 MB</span>
+  </label>
+  <p class="privacy-note">No résumé is uploaded to an external AI service by this onboarding step.</p>
+  <div class="decision-bar"><a class="button" href="{{ url_for('onboarding_step', step='identity') }}">Back</a><button class="button primary" type="submit">Continue to preferences</button></div>
+</form>
+{% endblock %}

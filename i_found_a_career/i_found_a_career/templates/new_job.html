@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Add job — I FOUND A CAREER{% endblock %}
+{% block content %}
+{% set f = form or {} %}
+<section class="panel form-panel">
+<p class="eyebrow">NEW OPPORTUNITY</p><h1>Add a job</h1>
+<p>Paste the original job posting link. I FOUND A CAREER will read the listing and create the job record.</p>
+<form method="post" class="form-grid"><input type="hidden" name="mode" value="url">
+<label class="full">Job posting URL<input name="source_url" type="url" required {% if not manual_open %}autofocus{% endif %} placeholder="https://..." value="{{ f.get('source_url', '') }}"></label>
+<div class="full actions"><a class="button" href="{{ url_for('dashboard') }}">Cancel</a><button class="button primary">Import job</button></div></form>
+<details style="margin-top:1.5rem"{% if manual_open %} open{% endif %}><summary>Can't import the link? Enter manually</summary>
+<form method="post" class="form-grid" style="margin-top:1rem"><input type="hidden" name="mode" value="manual">
+<label>Job title<input name="title" required {% if manual_open %}autofocus{% endif %} value="{{ f.get('title', '') }}"></label><label>Company<input name="company" required value="{{ f.get('company', '') }}"></label>
+<label>Location / remote status<input name="location" value="{{ f.get('location', '') }}"></label><label>Compensation<input name="compensation" value="{{ f.get('compensation', '') }}"></label>
+<label>Requisition number<input name="requisition" value="{{ f.get('requisition', '') }}"></label><label>Job posting URL<input name="source_url" type="url" value="{{ f.get('source_url', '') }}"></label>
+<label class="full">Job description<textarea name="description" rows="12" placeholder="Paste the complete listing.">{{ f.get('description', '') }}</textarea></label>
+<div class="full actions"><button class="button">Add manually</button></div></form></details>
+</section>
+{% endblock %}
