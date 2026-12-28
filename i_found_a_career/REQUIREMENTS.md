@@ -33,3 +33,18 @@ waiting with new jobs you can actually take. A requirement marked (open) is not 
   (`00_profile/reviewed_examples/`, private; generic ones in `config/defaults/`). Model output is never a fact by itself.
 - Personal profiles, job records and credentials are never published.
 - A clean install is checked before the public package is called ready to use. (open)
+
+## Sync & Refresh completion contract
+One user action must orchestrate discovery, synchronization, import, eligibility checks, refresh/enrichment of incomplete existing records, and validated profile-based scoring for eligible discoveries. Deduplication must not prevent enrichment of an existing job with missing salary or score. Preserve accepted scores unless their replacement is explicitly authorized. Unvalidated outputs remain pending with a recorded reason; never fabricate completion.
+
+Published compensation must be checked in both description and structured source fields. Retain amount/range, currency, period and relevant salary description. Refresh incomplete records through existing source adapters with pacing, retries and an auditable field-level update. No salary is inferred merely to fill a field. Source failure is distinct from confirmed absence of published salary.
+
+Progress includes all stages and pending work, not just discovery. No overlap, duplicate jobs, lost decisions or silent background failures. Keep unresolved eligibility and failed validation separate from the scored shortlist. Detailed diagnostics stay behind the existing information control.
+
+## Outstanding-work ledger — must be resolved and verified
+- Existing Lever records with missing compensation: enumerate affected records read-only; use the corrected Lever adapter to recheck them during refresh, update only supported enrichment fields, log old/new values and source evidence, and report repaired/confirmed-not-published/failed counts. The previously reported 156 records are an unverified candidate count, not proof that all contain pay.
+- Local discoveries still require manual scoring: wire the existing scoring queue and validators into the refresh lifecycle, checkpoint per-job progress, and validate on a small approved set before bulk operation. The earlier local-model experiments produced no validated scores; they are not a working automatic scoring implementation. Identify a supported execution path and any model/access blocker before claiming this requirement met. No new provider, cost or model switch without authorization.
+- Scheduled preferences: verify the saved task reads canonical search_preferences and record the actual preference version read in run evidence. Saving task instructions verifies configuration only; a subsequent run plus successful import verifies execution. Keep generic task templates aligned with the verified deployed contract.
+- Public readiness: retain clean-install evidence tied to the released commit; reconcile obsolete open labels when evidence establishes completion.
+
+Do not close a report with only “still manual”, “may be missing” or “connection unfinished”. Include the specific repair, current execution status, and exact remaining verification.
