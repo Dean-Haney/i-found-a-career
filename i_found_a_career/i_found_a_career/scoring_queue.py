@@ -82,7 +82,7 @@ def import_results(root: Path, inbox: Path, state: dict) -> dict:
         for item in data.get("results") or []:
             entry = state["jobs"].get(str(item.get("job_id", "")))
             source = queue_file(root, str(item.get("job_id", ""))) if entry else None
-            if not entry or entry["status"] != "waiting" or entry["request_id"] != data.get("request_id") or not source:
+            if not entry or entry["status"] != "waiting" or data.get("request_id") not in entry.get("request_ids", [entry["request_id"]]) or not source:
                 totals["ignored"] += 1
                 continue
             job = read_json(source)
@@ -129,7 +129,10 @@ def write_request(root: Path, inbox: Path, state: dict, now: datetime) -> int:
     temp.write_text(json.dumps(document, indent=1, ensure_ascii=False), encoding="utf-8")
     temp.replace(target)
     for i in ids:
-        state["jobs"][i] = {**state["jobs"].get(i, {}), "status": "waiting", "request_id": request_id, "sent_at": now.isoformat()}
+        earlier = state["jobs"].get(i, {})
+        asked = earlier.get("request_ids") or ([earlier["request_id"]] if earlier.get("request_id") else [])
+        state["jobs"][i] = {**earlier, "status": "waiting", "request_id": request_id, "request_ids": (asked + [request_id])[-10:],
+                            "sent_at": now.isoformat()}          # an answer to an earlier request for this job still counts
     return len(ids)
 
 

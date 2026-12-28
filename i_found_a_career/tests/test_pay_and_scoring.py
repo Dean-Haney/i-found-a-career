@@ -118,3 +118,29 @@ def test_scores_attach_once_and_only_when_valid(tmp_path, monkeypatch):
     assert not read_json(tmp_path / "03_job_queue" / "new" / "wrong.json").get("pre_application_match")
     second = scoring_queue.sync(tmp_path)
     assert (second["scored"], second["rejected"]) == (0, 0) and second["waiting"] == 2
+
+
+def test_batches_advance_and_a_rewritten_request_keeps_earlier_answers(tmp_path, monkeypatch):
+    from i_found_a_career.job_snapshot import capture_job_snapshot
+    inbox = tmp_path / "drive"
+    inbox.mkdir()
+    monkeypatch.setenv("IFAC_GOOGLE_DRIVE_INBOX", str(inbox))
+    queue = tmp_path / "03_job_queue" / "new"
+    for n in range(12):
+        data = job(tmp_path, f"j{n:02}", discovered_by="local_board_search")
+        capture_job_snapshot(tmp_path, data, data["description"], "scheduler_payload")
+    assert scoring_queue.sync(tmp_path)["waiting"] == 10
+    first = read_json(inbox / scoring_queue.REQUEST_NAME)
+    passed = tmp_path / "03_job_queue" / "passed"
+    passed.mkdir()
+    gone = first["jobs"][0]["job_id"]
+    (queue / f"{gone}.json").rename(passed / f"{gone}.json")          # the user passes one while the task is scoring
+    scoring_queue.sync(tmp_path)
+    assert read_json(inbox / scoring_queue.REQUEST_NAME)["request_id"] != first["request_id"]
+    (inbox / "2026-12-29_scoring_result.json").write_text(json.dumps({
+        "schema": scoring_queue.RESULT_SCHEMA, "request_id": first["request_id"],
+        "results": [{"job_id": j["job_id"], "source_url": j["source_url"], **SCORE} for j in first["jobs"][1:]]}), encoding="utf-8")
+    done = scoring_queue.sync(tmp_path)                                # state comes from disk, as after a restart
+    assert done["scored"] == 9 and done["waiting"] == 2
+    second = read_json(inbox / scoring_queue.REQUEST_NAME)
+    assert not {j["job_id"] for j in second["jobs"]} & {j["job_id"] for j in first["jobs"]}
