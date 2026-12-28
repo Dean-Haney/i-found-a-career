@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import geo
 from .storage import read_json
 
 PREFERENCES = Path("00_profile") / "work_preferences.json"
@@ -55,6 +56,10 @@ class SearchSettings:
     usajobs_api_note: str = ""
     pay_points_hourly: tuple = ()         # hourly pay needed for 10, 7 and 4 compensation points
     pilot_place: str = ""
+    zip_code: str = ""                    # set when the user saved a ZIP and distance; it then replaces the named places
+    origin: tuple = ()                    # (latitude, longitude) of that ZIP
+    radius_miles: int = 0
+    coverage_notes: tuple = ()            # what the sources can and cannot search around the ZIP
 
 
 def _strings(value) -> list[str]:
@@ -177,9 +182,52 @@ def _read(path: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def around_zip(area: dict, base: dict) -> dict:
+    """The saved ZIP, distance and remote choice, applied to every query and to filtering. Replaces the named places."""
+    found = geo.resolve_zip(area["zip"])
+    if not found:
+        return {}
+    lat, lon, code, city = found
+    state, radius, remote = CODE_TO_STATE.get(code, ""), int(area["miles"]), bool(area["include_remote"])
+    origin = (lat, lon)
+    agencies, others = {}, {}
+    for slug, name in (base.get("public_agencies") or {}).items():
+        town = name[8:].lower() if name.lower().startswith("city of ") else ""
+        hit = geo.places().get((town, code)) if town else None
+        if hit and geo.miles(origin, hit) <= radius:
+            agencies[slug] = name
+        elif not town:
+            others[slug] = name
+    if agencies:                              # county and district agencies sit beside the cities kept
+        agencies.update(others)
+    near = [c for c, s in geo.cities_within(origin, radius) if s == code and c != city]
+    where = f"{city.title()}, {state.title()}"
+    roles = base.get("role_terms") or ()
+    notes = ["Employer boards (Workday, Greenhouse, Lever, Ashby) cannot search by area: they list every opening and your distance is applied afterward. Which employers are listed comes from your job history.",
+             f"GovernmentJobs: {len(agencies)} known agencies near this ZIP." if agencies else "GovernmentJobs: NOT COVERED around this ZIP (no known agencies there).",
+             "CalCareers searches all of California; distance is applied afterward." if code == "ca" else "CalCareers: NOT COVERED (California state jobs only).",
+             "Indeed, LinkedIn, CalJOBS and other blocked or unwired sources are not searched.",
+             "Shortlists imported from your AI search follow that search's own instructions, not this ZIP; they are only filtered here."]
+    return {
+        "area_label": f"{radius} miles of {area['zip']}", "area_terms": (), "places": (), "ambiguous_places": (),
+        "home_state": state, "home_state_codes": (code, state), "allow_remote": remote,
+        "zip_code": area["zip"], "origin": origin, "radius_miles": radius, "coverage_notes": tuple(notes),
+        "public_agencies": agencies,
+        "rh_cities": tuple(f"{_slug(c)}-{code}" for c in [city, *near][:3]),
+        "calcareers_terms": tuple(roles[:5]) if code == "ca" else (),
+        "usajobs_location": where,
+        "usajobs_api_places": tuple(([{"LocationName": where, "Radius": str(radius)}] if base.get("allow_local", True) else [])
+                                    + ([{"RemoteIndicator": "True"}] if remote else [])),
+        "usajobs_api_note": f"{radius} miles of {where}" + (" or remote" if remote else ""),
+    }
+
+
 def settings_for(root: Path) -> SearchSettings:
     root = Path(root)
     profile = _read(root / "00_profile" / "verified_experience.json")
     values = derive(_read(root / PREFERENCES), str((profile.get("identity") or {}).get("location") or ""))
     values.update({k: v for k, v in _read(root / OVERRIDES).items() if k in values})
-    return SearchSettings(**{k: (v if isinstance(v, (dict, str, bool)) else tuple(v)) for k, v in values.items()})
+    area = geo.saved(root)
+    if area:
+        values.update(around_zip(area, values))
+    return SearchSettings(**{k: (v if isinstance(v, (dict, str, bool, int)) else tuple(v)) for k, v in values.items()})

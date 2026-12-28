@@ -127,3 +127,20 @@ class ResidenceTests(Base):
                      "Remote - United States, excluding Alaska and Hawaii", "Remote (in the US)", "Remote - US or Canada", "Remote, United States"):
             self.assertEqual(self.verdict(s, text), "ok", text)
         self.assertEqual(self.verdict(s, "Remote - United States (except Illinois)"), "out")
+
+
+def test_remote_jobs_in_any_other_country_are_out():
+    """2026-12-28: "Spain / Spain" marked remote was shown, because only a short list of countries was rejected."""
+    from i_found_a_career.local_search import classify_locations
+    from i_found_a_career.search_settings import derive, SearchSettings
+    import dataclasses
+    s = SearchSettings(**{f.name: _blank(f) for f in dataclasses.fields(SearchSettings)})
+    s = dataclasses.replace(s, home_state="california", home_state_codes=("ca",), allow_remote=True, allow_local=True, area_terms=("sacramento county",))
+    for text in ("Spain / Spain", "Madrid, Spain / ESP Work at Home", "Portugal", "France / France", "Tel Aviv, Israel", "Remote - Japan"):
+        assert classify_locations(text, settings=s, workplace="remote")[0] == "out", text
+    for text in ("US / US", "United States", "Remote", "Albuquerque, New Mexico", "Spain / United States"):
+        assert classify_locations(text, settings=s, workplace="remote")[0] != "out", text
+
+
+def _blank(f):
+    return "" if "str" == str(f.type) else True if "bool" in str(f.type) else ()

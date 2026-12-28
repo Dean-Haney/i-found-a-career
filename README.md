@@ -37,6 +37,12 @@ Details: [SETUP.md](i_found_a_career/SETUP.md), then [USER_GUIDE.md](i_found_a_c
 4. Check the work history, skills and education suggested from your résumé. Correct or delete anything; nothing is saved as fact yet.
 5. Review and approve. Only approved facts are used in applications.
 
+## Search area: ZIP, distance, remote
+
+At the top of every page, enter your ZIP code and a distance in miles, and choose whether to include remote jobs. Distance is straight-line,
+worked out on your PC from U.S. Census files (50 states). The setting changes both the searches and the lists. A job whose location
+cannot be placed is listed under **Check eligibility**, not as a match. Some sources cannot search by area; the app says which.
+
 ## What the built-in search covers
 
 It reads public job pages that work without a login: Robert Half (needs a U.S. city and state), USAJOBS (federal), CalCareers (only

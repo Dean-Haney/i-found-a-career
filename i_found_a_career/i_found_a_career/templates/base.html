@@ -21,6 +21,7 @@
     {% for key, label in sections %}<a href="{{ url_for('section', name=key) }}"{% if name is defined and name == key %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
     {% if sp %}{% include "_sync_control.html" %}{% endif %}
   </nav>{% if sp %}{% include "_sync_note.html" %}{% endif %}{% endif %}
+  {% if not request.endpoint or not request.endpoint.startswith('onboarding') %}{% set area = search_area() %}{% if area %}{% include "_location_bar.html" %}{% endif %}{% endif %}
   <main class="shell">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}

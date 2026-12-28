@@ -22,6 +22,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, urlsplit
 
+from . import geo
 from .search_settings import US_STATES, SearchSettings, names_state, settings_for
 from .storage import QUEUE_STATES, now_iso, read_json, write_json_atomic
 
@@ -48,8 +49,15 @@ MIN_DESCRIPTION_CHARS = 500         # the profile: at least 500 characters of re
 
 GOVJOBS_PAGES = 3
 BROAD_FLAG = "Title is not one of your named job titles but contains '{word}'; check the fit."
-FOREIGN = ("canada", "india", "united kingdom", "uk", "philippines", "mexico", "germany", "ireland", "poland", "australia", "brazil",
-           "colombia", "argentina", "costa rica", "emea", "apac", "latam")
+# Countries and regions outside the U.S. "Georgia" is left out because it is also a state.
+FOREIGN = tuple(c.strip() for c in """canada, india, united kingdom, uk, england, scotland, wales, ireland, spain, españa, france, germany, italy, portugal, netherlands,
+belgium, luxembourg, switzerland, austria, denmark, sweden, norway, finland, iceland, poland, czechia, czech republic, slovakia, hungary,
+romania, bulgaria, greece, croatia, serbia, slovenia, bosnia, albania, ukraine, russia, estonia, latvia, lithuania, cyprus, malta, turkey,
+israel, egypt, morocco, tunisia, algeria, nigeria, kenya, ghana, south africa, uae, united arab emirates, dubai, saudi arabia, qatar, kuwait,
+bahrain, jordan, pakistan, bangladesh, sri lanka, nepal, china, hong kong, taiwan, japan, south korea, korea, vietnam, thailand, malaysia,
+singapore, indonesia, philippines, australia, new zealand, mexico, guatemala, honduras, el salvador, nicaragua, costa rica, panama,
+dominican republic, jamaica, brazil, argentina, chile, colombia, peru, ecuador, uruguay, paraguay, bolivia, venezuela, europe, european union,
+emea, apac, latam, asia, africa""".replace("\n", " ").split(",") if c.strip())
 
 
 # ------------------------------------------------------------------------------------------------------------------------ errors / http
@@ -245,12 +253,38 @@ def _us_remote_tied_elsewhere(text: str, t: str, settings: SearchSettings) -> tu
     return "uncertain", f"remote, tied to {', '.join(named[:3])}; {known}"
 
 
+BARE_REMOTE = "remote, but the posting does not say"
+BARE_REMOTE_OK = "remote (no restriction stated)"
+
+
+def _within_radius(text: str, t: str, settings: SearchSettings) -> tuple[str, str]:
+    """Onsite or hybrid against the saved ZIP: confirmed only for a named city inside the straight-line distance."""
+    if not settings.allow_local:
+        return "out", "onsite/hybrid; you selected remote work only"
+    points = geo.locate(t, US_STATES)
+    if points:
+        nearest = min(geo.miles(settings.origin, p) for p in points)
+        if nearest <= settings.radius_miles:
+            return "ok", f"{nearest:.0f} miles straight-line from {settings.zip_code}"
+        return "out", f"{nearest:.0f} miles straight-line from {settings.zip_code}"
+    if names_foreign(t):
+        return "out", "another country"
+    return "uncertain", f"distance unknown ({(text or '').strip()[:60] or 'blank'})"
+
+
+def names_foreign(text: str) -> bool:
+    t = (text or "").lower().replace("new mexico", "")
+    return any(re.search(rf"(?<![a-z]){re.escape(word)}(?![a-z])", t) for word in FOREIGN)
+
+
 def classify_location(text: str, *, settings: SearchSettings, workplace: str = "", remote: bool | None = None) -> tuple[str, str]:
     """('ok' | 'uncertain' | 'out', reason), against the user's own places: onsite/hybrid only inside their area; remote anywhere in the
     U.S. if their state may work it. Anything that cannot be decided is 'uncertain' and flagged, never silently dropped or accepted."""
     t = re.sub(r"\s+", " ", (text or "").lower()).strip()
     wp = (workplace or "").lower()
-    is_remote = bool(remote) or "remote" in t or wp == "remote"
+    is_remote = bool(remote) or "remote" in t or wp == "remote" or bool(settings.zip_code and re.search(r"work (at|from) home", t))
+    if settings.zip_code and not is_remote:
+        return _within_radius(text, t, settings)
     anywhere = settings.allow_local and not settings.area_terms and not settings.places      # no location restriction stated
     in_area = settings.allow_local and (anywhere and not is_remote and bool(t) or any(_in_area_term(a, t) for a in settings.area_terms)
                                         or any(_in_place(p, t, settings) for p in settings.places))
@@ -262,7 +296,7 @@ def classify_location(text: str, *, settings: SearchSettings, workplace: str = "
             return "out", "remote role; you did not select remote work"
         american = (settings.home_state and settings.home_state in t) or "united states" in t or "u.s" in t or re.search(
             rf"(?<![a-z])({'|'.join(map(re.escape, (*settings.home_state_codes[:1], 'us', 'usa')))})(?![a-z])", t)
-        if not american and any(re.search(rf"(?<![a-z]){re.escape(word)}(?![a-z])", t) for word in FOREIGN):
+        if not american and names_foreign(t):
             return "out", "remote role in another country"
         if american:
             tied = _us_remote_tied_elsewhere(text, t, settings)
@@ -274,7 +308,9 @@ def classify_location(text: str, *, settings: SearchSettings, workplace: str = "
         if named or short:
             tied = f"remote, tied to {', '.join((named or short)[:3])}; "
             return "uncertain", tied + (f"{home} eligibility is not stated" if home else "your state of residence is not in your profile")
-        return "ok", "remote (no restriction stated)"
+        if settings.zip_code:
+            return "uncertain", f"{BARE_REMOTE} that a {home} worker is eligible"
+        return "ok", BARE_REMOTE_OK
     if not t or re.search(r"\b\d+\s+locations?\b|multiple|various|negotiable|nationwide|anywhere", t):
         return "uncertain", f"location not stated clearly ({(text or '').strip()[:60] or 'blank'})"
     if not settings.allow_local:
@@ -287,6 +323,8 @@ def classify_locations(text: str, *, settings: SearchSettings, workplace: str = 
     remote option, flagged when none qualifies but one is unclear, and out only when every listed place is clearly outside the rule."""
     parts = [p.strip() for p in re.split(r"\s+/\s+|;|\|", text or "") if p.strip()] or [text or ""]
     verdicts = [classify_location(p, settings=settings, workplace=workplace, remote=remote) for p in parts]
+    if any(names_foreign(p) for p in parts):     # "Madrid, Spain / ESP Work at Home": a bare remote entry belongs to that country
+        verdicts = [v for v in verdicts if v[1] != BARE_REMOTE_OK and not v[1].startswith(BARE_REMOTE)] or [("out", "remote role in another country")]
     for want in ("ok", "uncertain"):
         for verdict, reason in verdicts:
             if verdict == want:
@@ -920,6 +958,7 @@ class Run:
     def _govjobs_agency(self, agency):
         from bs4 import BeautifulSoup
         local = self.settings.public_agencies or {}
+        by_zip = bool(self.settings.zip_code)
         company = local.get(agency) or self._board_company("gj", agency, agency.upper())
         in_area = agency in local
         area = ", ".join(x for x in (self.settings.area_label, self.settings.home_state_codes[0].upper() if self.settings.home_state_codes else "") if x)
@@ -940,6 +979,9 @@ class Run:
                 url = "https://www.governmentjobs.com" + link.get("href", "")
                 place = meta[0] if meta and re.search(r"[A-Za-z], [A-Z]{2}\b", meta[0]) and "$" not in meta[0] else ""
                 where = f"{place}; {company}, {area}" if in_area and place else (f"{company}, {area}" if in_area else place)
+                if by_zip:      # the agency's city only when its name says it; otherwise the listed place, or unknown
+                    town = company[8:] if company.lower().startswith("city of ") else ""
+                    where = place or (f"{town}, {self.settings.home_state_codes[0].upper()}" if town else company)
 
                 def detail(url=url):
                     return {"description": self._govjobs_detail(url)}

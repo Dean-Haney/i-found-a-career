@@ -8,14 +8,16 @@ import threading
 import webbrowser
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 from flask import Flask, abort, flash, g, redirect, render_template, request, send_from_directory, url_for
 
 from .cli import initialize
-from . import sections
+from . import geo, sections
+from .local_search import classify_locations, remote_evidence
 from .progress import ACTIVE_BADGES, job_progress, package_missing
 from .onboarding import STEPS, build_experience, finish, lines, load_state, save_state, store_resume, suggest_profile
-from .search_settings import CODE_TO_STATE
+from .search_settings import CODE_TO_STATE, settings_for
 from .storage import QUEUE_STATES, application_folder_name, make_job_id, now_iso, pacific_date, queue_file, read_json, write_json_atomic
 
 
@@ -389,7 +391,50 @@ def create_app(root: Path) -> Flask:
         """New, Viewed, Building, Built (and a returning Reconsider): one list, newest FOUND first (found date, then job_id).
         Dashboard, shortlist and review navigation all use this, so a job never moves because its progress changed."""
         jobs = [job for state in ("reconsider", "new", "apply") for job in grouped[state] if job["badge"] in ACTIVE_BADGES]
-        return sorted(jobs, key=lambda job: (job.get("found_event_at", ""), job.get("job_id", "")), reverse=True)
+        jobs = sorted(jobs, key=lambda job: (job.get("found_event_at", ""), job.get("job_id", "")), reverse=True)
+        kept = []
+        for job in jobs:
+            verdict, reason = area_verdict(job)
+            if verdict != "out" or job["badge"] not in ("New", "Viewed", "Reconsider"):    # work already started is never hidden
+                job["area_check"] = reason if verdict == "uncertain" else ""
+                kept.append(job)
+        return sorted(kept, key=lambda job: bool(job["area_check"]))      # confirmed matches first; stable inside each part
+
+    def area_settings():
+        """The saved search area's settings, or None when no ZIP is saved (then the lists are shown as before)."""
+        if not hasattr(g, "_area_settings"):
+            g._area_settings = settings_for(root) if geo.saved(root) else None
+        return g._area_settings
+
+    def area_verdict(job: dict) -> tuple[str, str]:
+        settings = area_settings()
+        if settings is None:
+            return "ok", ""
+        verdict, reason = classify_locations(job.get("location", ""), settings=settings)
+        if verdict == "out" and settings.allow_remote and reason.endswith(f"from {settings.zip_code}") and remote_evidence(job.get("description", "")):
+            return "uncertain", "the description says remote, but the listed place is outside your distance"
+        return verdict, reason
+
+    @app.context_processor
+    def location_bar():
+        def search_area():
+            try:
+                settings = area_settings()
+                hidden = 0
+                if settings is not None:
+                    grouped = jobs_by_state()
+                    hidden = sum(1 for s in ("new", "reconsider") for job in grouped[s] if area_verdict(job)[0] == "out")
+                return {"saved": geo.saved(root), "hidden": hidden, "notes": settings.coverage_notes if settings else ()}
+            except Exception:
+                return None
+        return {"search_area": search_area}
+
+    @app.post("/location-settings")
+    def save_location():
+        problem = geo.save(root, request.form.get("zip", ""), request.form.get("miles", ""), "include_remote" in request.form)
+        flash(problem or "Search area saved. It applies to the lists now and to your next search.", "error" if problem else "success")
+        back = urlparse(request.headers.get("Referer") or "")
+        return redirect(back.path if back.netloc == request.host and back.path.startswith("/") else url_for("dashboard"))
 
     def canonical_counts(grouped: dict[str, list[dict]]) -> dict[str, int]:
         """The ONE definition of the dashboard counts. The dashboard, /api/summary and the Universe's Career Services page all use it."""
@@ -523,7 +568,13 @@ def create_app(root: Path) -> Flask:
         if name in ("shortlist", "saved"):
             grouped = jobs_by_state()
             jobs = active_jobs(grouped) if name == "shortlist" else grouped["saved"]
-            context["groups"] = sections.by_date(jobs)
+            if name == "shortlist":
+                check = [job for job in jobs if job.get("area_check")]
+                context["groups"] = sections.by_date([job for job in jobs if not job.get("area_check")])
+                if check:
+                    context["groups"] = [*context["groups"], ("Check eligibility", check)]
+            else:
+                context["groups"] = sections.by_date(jobs)
             context["is_government"] = sections.is_government
             if name == "shortlist":
                 context["counts"] = canonical_counts(grouped)

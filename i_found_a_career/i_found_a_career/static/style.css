@@ -197,3 +197,7 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: Inte
 .search-running{margin-bottom:6px}
 .search-running .panel{margin:0 0 16px}
 .added-time{font-weight:400;font-size:.85em;color:var(--muted)}
+
+.location-bar{display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:center;align-items:center;margin:12px 16px 0;padding:10px 16px;border:1px solid #c9c4b8;border-radius:14px;background:#fff}
+.location-bar input[name=zip]{width:6.5em}.location-bar input[name=miles]{width:5.5em}
+.location-bar input:not([type=checkbox]){padding:5px 8px}.location-note{font-size:.85rem;opacity:.8}.location-bar details{font-size:.85rem;max-width:760px}
