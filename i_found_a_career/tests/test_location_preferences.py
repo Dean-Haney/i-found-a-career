@@ -21,10 +21,9 @@ class Base(unittest.TestCase):
         self.tmp.cleanup()
 
     def onboard(self, locations, workplace=("onsite", "hybrid")):
-        response = self.client.post("/onboarding/preferences", data={
-            "target_roles": "Nurse\nClinic Coordinator", "workplace": list(workplace), "locations": locations})
-        self.assertEqual(response.status_code, 302)
-        saved = read_json(self.root / "00_profile" / "onboarding_state.json")["preferences"]
+        """Places saved the earlier way (before a search area was confirmed). Existing users keep them."""
+        saved = {"target_roles": ["Nurse", "Clinic Coordinator"], "workplace": list(workplace), "exclude_titles": [],
+                 "locations": [line.strip() for line in locations.splitlines() if line.strip()]}
         write_json_atomic(self.root / "00_profile" / "work_preferences.json", saved)
         return saved, settings_for(self.root)
 
@@ -33,13 +32,17 @@ class Base(unittest.TestCase):
 
 
 class OnboardingLocationTests(Base):
+    def post(self, include_areas):
+        return self.client.post("/onboarding/preferences", data={"target_roles": "Nurse", "workplace": ["onsite"], "zip": "95814",
+                                                                 "miles": "5", "include_areas": include_areas, "confirm_area": "yes"})
+
     def test_a_city_and_state_stay_one_entry(self):
-        saved, _ = self.onboard("Springfield, IL\r\nDecatur, Illinois\r\n")
-        self.assertEqual(saved["locations"], ["Springfield, IL", "Decatur, Illinois"])
+        self.assertEqual(self.post("Springfield, IL\r\nDecatur, Illinois\r\n").status_code, 302)
+        saved = read_json(self.root / "00_profile" / "onboarding_state.json")["preferences"]["search_area"]
+        self.assertEqual(saved["include_areas"], ["Springfield, IL", "Decatur, Illinois"])
 
     def test_two_places_on_one_line_are_refused_not_silently_dropped(self):
-        response = self.client.post("/onboarding/preferences", data={"target_roles": "Nurse", "locations": "Portland, OR, Seattle, WA"})
-        self.assertIn(b"on its own line", response.data)
+        self.assertIn(b"one per line", self.post("Portland, OR, Seattle, WA").data)
 
     def test_each_city_is_searched_on_usajobs(self):
         from i_found_a_career import local_search as ls

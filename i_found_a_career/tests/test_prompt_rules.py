@@ -94,7 +94,8 @@ class GoldenPromptTests(unittest.TestCase):
     def test_local_rules_reproduce_captured_prompts_byte_for_byte(self):
         manifest = json.loads((GOLDENS / "manifest.json").read_text(encoding="utf-8"))
         profile = read_json(ROOT / "00_profile" / "verified_experience.json")
-        prefs = read_json(ROOT / "00_profile" / "work_preferences.json")
+        captured = GOLDENS / "work_preferences.as_captured.json"      # the input the prompts were captured with
+        prefs = read_json(captured if captured.exists() else ROOT / "00_profile" / "work_preferences.json")
         rules = load_prompt_rules(ROOT)
         self.assertEqual(rules.source, "local")
         self.assertGreaterEqual(len(manifest), 20)

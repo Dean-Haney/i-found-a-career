@@ -57,7 +57,7 @@ israel, egypt, morocco, tunisia, algeria, nigeria, kenya, ghana, south africa, u
 bahrain, jordan, pakistan, bangladesh, sri lanka, nepal, china, hong kong, taiwan, japan, south korea, korea, vietnam, thailand, malaysia,
 singapore, indonesia, philippines, australia, new zealand, mexico, guatemala, honduras, el salvador, nicaragua, costa rica, panama,
 dominican republic, jamaica, brazil, argentina, chile, colombia, peru, ecuador, uruguay, paraguay, bolivia, venezuela, europe, european union,
-emea, apac, latam, asia, africa""".replace("\n", " ").split(",") if c.strip())
+emea, apac, latam, asia, africa, chennai, hyderabad, bengaluru, bangalore, vilnius, mississauga, dusseldorf, latin america""".replace("\n", " ").split(",") if c.strip())
 
 
 # ------------------------------------------------------------------------------------------------------------------------ errors / http
@@ -262,19 +262,21 @@ def _within_radius(text: str, t: str, settings: SearchSettings) -> tuple[str, st
     if not settings.allow_local:
         return "out", "onsite/hybrid; you selected remote work only"
     points = geo.locate(t, US_STATES)
+    if points and settings.relocate and min(geo.miles(settings.origin, p) for p in points) > settings.radius_miles:
+        return "uncertain", "outside your search area; you said you would relocate"
     if points:
         nearest = min(geo.miles(settings.origin, p) for p in points)
         if nearest <= settings.radius_miles:
             return "ok", f"{nearest:.0f} miles straight-line from {settings.zip_code}"
         return "out", f"{nearest:.0f} miles straight-line from {settings.zip_code}"
-    if names_foreign(t):
+    if names_foreign(t, settings.other_countries):
         return "out", "another country"
     return "uncertain", f"distance unknown ({(text or '').strip()[:60] or 'blank'})"
 
 
-def names_foreign(text: str) -> bool:
+def names_foreign(text: str, permitted: tuple = ()) -> bool:
     t = (text or "").lower().replace("new mexico", "")
-    return any(re.search(rf"(?<![a-z]){re.escape(word)}(?![a-z])", t) for word in FOREIGN)
+    return any(word not in permitted and re.search(rf"(?<![a-z]){re.escape(word)}(?![a-z])", t) for word in FOREIGN)
 
 
 def classify_location(text: str, *, settings: SearchSettings, workplace: str = "", remote: bool | None = None) -> tuple[str, str]:
@@ -283,9 +285,11 @@ def classify_location(text: str, *, settings: SearchSettings, workplace: str = "
     t = re.sub(r"\s+", " ", (text or "").lower()).strip()
     wp = (workplace or "").lower()
     is_remote = bool(remote) or "remote" in t or wp == "remote" or bool(settings.zip_code and re.search(r"work (at|from) home", t))
-    if settings.zip_code and not is_remote:
+    if settings.zip_code and not is_remote:      # within the distance OR in a city or county also named
+        if settings.allow_local and (any(_in_area_term(a, t) for a in settings.area_terms) or any(_in_place(p, t, settings) for p in settings.places)):
+            return "ok", "in a city or county you included"
         return _within_radius(text, t, settings)
-    anywhere = settings.allow_local and not settings.area_terms and not settings.places      # no location restriction stated
+    anywhere = settings.allow_local and not settings.area_terms and not settings.places and not settings.home_state      # nothing to compare with
     in_area = settings.allow_local and (anywhere and not is_remote and bool(t) or any(_in_area_term(a, t) for a in settings.area_terms)
                                         or any(_in_place(p, t, settings) for p in settings.places))
     if in_area:
@@ -296,7 +300,7 @@ def classify_location(text: str, *, settings: SearchSettings, workplace: str = "
             return "out", "remote role; you did not select remote work"
         american = (settings.home_state and settings.home_state in t) or "united states" in t or "u.s" in t or re.search(
             rf"(?<![a-z])({'|'.join(map(re.escape, (*settings.home_state_codes[:1], 'us', 'usa')))})(?![a-z])", t)
-        if not american and names_foreign(t):
+        if not american and names_foreign(t, settings.other_countries):
             return "out", "remote role in another country"
         if american:
             tied = _us_remote_tied_elsewhere(text, t, settings)
@@ -313,6 +317,8 @@ def classify_location(text: str, *, settings: SearchSettings, workplace: str = "
         return "ok", BARE_REMOTE_OK
     if not t or re.search(r"\b\d+\s+locations?\b|multiple|various|negotiable|nationwide|anywhere", t):
         return "uncertain", f"location not stated clearly ({(text or '').strip()[:60] or 'blank'})"
+    if not settings.places and not settings.area_terms and settings.allow_local:
+        return "uncertain", "no search area is confirmed (see Settings)"
     if not settings.allow_local:
         return "out", f"onsite/hybrid; you selected remote work only ({(text or '').strip()[:60]})"
     return "out", f"onsite/hybrid outside {settings.area_label} ({(text or '').strip()[:60]})"
@@ -323,7 +329,7 @@ def classify_locations(text: str, *, settings: SearchSettings, workplace: str = 
     remote option, flagged when none qualifies but one is unclear, and out only when every listed place is clearly outside the rule."""
     parts = [p.strip() for p in re.split(r"\s+/\s+|;|\|", text or "") if p.strip()] or [text or ""]
     verdicts = [classify_location(p, settings=settings, workplace=workplace, remote=remote) for p in parts]
-    if any(names_foreign(p) for p in parts):     # "Madrid, Spain / ESP Work at Home": a bare remote entry belongs to that country
+    if any(names_foreign(p, settings.other_countries) for p in parts):     # "Madrid, Spain / ESP Work at Home": a bare remote entry belongs to that country
         verdicts = [v for v in verdicts if v[1] != BARE_REMOTE_OK and not v[1].startswith(BARE_REMOTE)] or [("out", "remote role in another country")]
     for want in ("ok", "uncertain"):
         for verdict, reason in verdicts:
@@ -339,6 +345,62 @@ def remote_evidence(description: str) -> bool:
     """True when the description itself says the role is remote. Used only to keep, and flag, a posting whose listed places are all outside
     the user's area (an aggregator often lists the employer's state for a remote role); never to accept one."""
     return bool(REMOTE_EVIDENCE.search(description or ""))
+
+
+RESIDENCY = re.compile(r"must (?:currently )?(?:be )?(?:reside|residing|live|living|located|based)\b|(?:only )?(?:open|available) (?:only )?to (?:residents|candidates)\b"
+                       r"|(?:residents|candidates) (?:of|in) [^.]{0,60}\bonly\b|\b(?:in|within|from) the following states|position is remote for candidates", re.I)
+ATTENDANCE = re.compile(r"\b(?:[1-5]|one|two|three|four|five)(?:\s*(?:-|to)\s*[1-5])? days? (?:a|per|each) week (?:in|at|on)[- ](?:the |our )?(?:office|site)"
+                        r"|\bdays? (?:a|per|each) week in[- ](?:the |our )?office", re.I)
+
+
+PACIFIC_STATES = ("california", "washington", "oregon", "nevada")
+
+
+def remote_limits(description: str, settings: SearchSettings) -> tuple[str, str] | None:
+    """What the DESCRIPTION says that a 'remote' location line does not: a residency limit or required regular attendance.
+    Occasional travel is not a limit. None when nothing restricts the user."""
+    for sentence in re.split(r"(?<=[.!?;])\s+|\n+", description or ""):
+        if ATTENDANCE.search(sentence):
+            return "uncertain", "the posting requires regular office attendance"
+        if not RESIDENCY.search(sentence):
+            continue
+        t = sentence.lower()
+        codes = settings.home_state_codes[:1]
+        if (settings.home_state and names_state(t, settings.home_state)) or any(re.search(rf"\b{c.upper()}\b", sentence) for c in codes) \
+                or re.search(r"united states|\bu\.s\b|\bUS\b|\busa\b|north america|anywhere", sentence, re.I):
+            continue
+        if settings.home_state in PACIFIC_STATES and re.search(r"\bP[SD]?T\b|\b[Pp]acific\b", sentence):
+            continue
+        if names_foreign(t, settings.other_countries):
+            return "out", "the posting limits this remote role to another country"
+        return "uncertain", f"the posting limits where you may live: {sentence.strip()[:120]}"
+    return None
+
+
+def job_verdict(job: dict, settings: SearchSettings) -> tuple[str, str]:
+    """The ONE geography decision for a stored job: the shortlist, the counts and the scoring order all use it."""
+    description = job.get("description", "")
+    verdict, reason = classify_locations(job.get("location", ""), settings=settings)
+    if verdict == "out" and settings.allow_remote and reason.endswith(f"from {settings.zip_code}") and remote_evidence(description):
+        return "uncertain", "the description says remote, but the listed place is outside your area"
+    if verdict == "ok" and reason.startswith("remote"):
+        return remote_limits(description, settings) or (verdict, reason)
+    return verdict, reason
+
+
+LEVER_PERIODS = {"per-year-salary": "per year", "per-hour-wage": "per hour", "per-month-salary": "per month",
+                 "per-week-salary": "per week", "per-day-wage": "per day", "one-time": "one time"}
+
+
+def lever_pay(pay: dict | None) -> str:
+    """'$52,200 - $65,300 per year' from Lever's salaryRange; '' when the posting states none."""
+    low, high = (pay or {}).get("min"), (pay or {}).get("max")
+    if not low and not high:
+        return ""
+    money = "$" if (pay.get("currency") or "USD") == "USD" else f"{pay['currency']} "
+    figures = " - ".join(f"{money}{value:,.2f}".removesuffix(".00") for value in dict.fromkeys(v for v in (low, high) if v))
+    period = LEVER_PERIODS.get(pay.get("interval") or "", str(pay.get("interval") or "").replace("-", " "))
+    return f"{figures} {period}".strip()
 
 
 # ------------------------------------------------------------------------------------------------------------------------ rejection memory
@@ -895,9 +957,10 @@ class Run:
             cats = job.get("categories") or {}
             where = " / ".join(x for x in [cats.get("location", "")] + list(cats.get("allLocations") or []) if x)
             lists = "\n".join(f"{x.get('text', '')}\n{html_to_text(x.get('content', ''))}" for x in job.get("lists") or [])
-            body = "\n".join(x for x in [job.get("descriptionPlain", ""), lists, job.get("additionalPlain", "")] if x)
+            pay_text = job.get("salaryDescriptionPlain", "")        # Lever keeps pay outside the description fields
+            body = "\n".join(x for x in [job.get("descriptionPlain", ""), lists, pay_text, job.get("additionalPlain", "")] if x)
             yield Posting(job.get("text", ""), self._board_company("lever", token, token), where, job.get("hostedUrl", ""),
-                          workplace=job.get("workplaceType", ""), description=body)
+                          workplace=job.get("workplaceType", ""), description=body, compensation=lever_pay(job.get("salaryRange")))
 
     def _ashby(self, token):
         data = self.http.get_json(f"https://api.ashbyhq.com/posting-api/job-board/{token}?includeCompensation=true")

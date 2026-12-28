@@ -57,7 +57,7 @@ def _jobs(root: Path):
 def location_class(job: dict, *, root: Path) -> str:
     """oc (in the user's own area) | remote_ok | tied_remote | unresolved | outside | unclear: read-only, from the stored location and description."""
     settings = settings_for(root)
-    verdict, reason = ls.classify_locations(job.get("location", ""), settings=settings)
+    verdict, reason = ls.job_verdict(job, settings)
     if verdict == "ok":
         return "oc" if reason.startswith(f"{settings.area_label} location") else "remote_ok"
     if verdict == "uncertain":

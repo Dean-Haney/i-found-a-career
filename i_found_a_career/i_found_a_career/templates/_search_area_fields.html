@@ -1,0 +1,10 @@
+{# One set of search-area fields, used by onboarding and Settings. #}
+<fieldset class="full choice-field"><legend>Workplace</legend>
+  {% for item in ['Remote', 'Hybrid', 'Onsite'] %}<label><input type="checkbox" name="workplace" value="{{ item|lower }}" {% if item|lower in workplace %}checked{% endif %}> {{ item }}</label>{% endfor %}
+</fieldset>
+<label>Home ZIP code<input name="zip" value="{{ area.get('zip') or suggested_zip|default('') }}" inputmode="numeric" maxlength="5" required>{% if not area.get('zip') and suggested_zip|default('') %}<small>Suggested from your résumé. Change it if you want to search somewhere else.</small>{% endif %}</label>
+<label>Distance in miles (straight-line)<input name="miles" type="number" min="1" max="500" value="{{ area.get('miles', '') }}" required></label>
+<label class="full">Also include these cities or counties, one per line (optional)<textarea name="include_areas" rows="3" placeholder="Irvine, CA&#10;Orange County, CA">{{ area.get('include_areas', [])|join('\n') }}</textarea></label>
+<label class="full"><input type="checkbox" name="relocate" value="yes" {% if area.get('relocate') %}checked{% endif %}> I would relocate (U.S. jobs outside this area are listed for review instead of left out)</label>
+<label class="full">Other countries you would work in (optional, separated by commas)<input name="other_countries" value="{{ area.get('other_countries', [])|join(', ') }}"></label>
+<label class="full"><input type="checkbox" name="confirm_area" value="yes" required> Yes, search this area.</label>

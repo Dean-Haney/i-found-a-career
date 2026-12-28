@@ -37,11 +37,12 @@ Details: [SETUP.md](i_found_a_career/SETUP.md), then [USER_GUIDE.md](i_found_a_c
 4. Check the work history, skills and education suggested from your résumé. Correct or delete anything; nothing is saved as fact yet.
 5. Review and approve. Only approved facts are used in applications.
 
-## Search area: ZIP, distance, remote
-
-At the top of every page, enter your ZIP code and a distance in miles, and choose whether to include remote jobs. Distance is straight-line,
-worked out on your PC from U.S. Census files (50 states). The setting changes both the searches and the lists. A job whose location
-cannot be placed is listed under **Check eligibility**, not as a match. Some sources cannot search by area; the app says which.
+## Where to search
+The first launch asks for your home ZIP, a distance in straight-line miles, any cities or counties you also want, and whether
+you take remote, hybrid or onsite work. Change it later under **Settings**. A job counts if it is within the distance **or** in a
+place you added, or is a remote job a resident of your state may take. Unclear ones are listed under **Needs review**. Places come
+from U.S. Census files (50 states) and are worked out on your PC. Jobs the built-in search finds are unscored and listed apart
+until you score them. What the app must do, including what is not done yet: `i_found_a_career/REQUIREMENTS.md`.
 
 ## What the built-in search covers
 

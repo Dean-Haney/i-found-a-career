@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import shutil
 import threading
@@ -14,10 +15,11 @@ from flask import Flask, abort, flash, g, redirect, render_template, request, se
 
 from .cli import initialize
 from . import geo, sections
-from .local_search import classify_locations, remote_evidence
+from .inbox import NOT_THE_SCHEDULED_TASK
+from .local_search import job_verdict
 from .progress import ACTIVE_BADGES, job_progress, package_missing
 from .onboarding import STEPS, build_experience, finish, lines, load_state, save_state, store_resume, suggest_profile
-from .search_settings import CODE_TO_STATE, settings_for
+from .search_settings import settings_for
 from .storage import QUEUE_STATES, application_folder_name, make_job_id, now_iso, pacific_date, queue_file, read_json, write_json_atomic
 
 
@@ -298,15 +300,19 @@ def create_app(root: Path) -> Flask:
                     target_roles = lines(request.form.get("target_roles", ""))
                     if not target_roles:
                         raise ValueError("Add at least one kind of job you want.")
-                    locations = [line.strip() for line in request.form.get("locations", "").splitlines() if line.strip()]
-                    if any(sum(p.strip(" .").lower() in CODE_TO_STATE for p in line.split(",")) > 1 for line in locations):
-                        raise ValueError("Put each City, State on its own line.")
+                    workplace = request.form.getlist("workplace")
+                    area, problem = geo.check_area({**request.form.to_dict(), "include_remote": "remote" in workplace})
+                    if problem:
+                        raise ValueError(problem)
+                    if not workplace:
+                        raise ValueError("Choose at least one of Remote, Hybrid or Onsite.")
+                    if request.form.get("confirm_area") != "yes":
+                        raise ValueError("Tick the box to confirm this is where you want to search.")
                     state["preferences"] = {
                         "target_roles": target_roles,
-                        "workplace": request.form.getlist("workplace"),
-                        "locations": locations,
+                        "workplace": workplace,
+                        "search_area": area,
                         "minimum_pay": request.form.get("minimum_pay", "").strip(),
-                        "commute_limit": request.form.get("commute_limit", "").strip(),
                         "schedule": request.form.get("schedule", "").strip(),
                         "notes": request.form.get("notes", "").strip(),
                         "exclude_titles": lines(request.form.get("exclude_titles", "")),
@@ -340,6 +346,10 @@ def create_app(root: Path) -> Flask:
             path = root / state["resume_text_path"]
             if path.exists():
                 resume_text = path.read_text(encoding="utf-8")
+        suggested_zip = ""
+        if step == "preferences":       # a suggestion to confirm, never a saved search area
+            found_zip = re.search(r"\b[A-Z]{2}\.?\s+(\d{5})\b", resume_text[:1500])
+            suggested_zip = found_zip.group(1) if found_zip else ""
         suggested = False
         if step == "experience" and request.method == "GET" and "experience" not in state:
             # Shown in the form only. Nothing is stored until the user submits it.
@@ -347,7 +357,7 @@ def create_app(root: Path) -> Flask:
             suggested = any(found.values())
             state = {**state, **{k: v for k, v in found.items() if v}}
         return render_template(
-            f"onboarding_{step}.html", state=state, step=step, suggested=suggested,
+            f"onboarding_{step}.html", state=state, step=step, suggested=suggested, suggested_zip=suggested_zip,
             step_number=STEPS.index(step) + 1, step_count=len(STEPS), resume_text=resume_text,
         )
 
@@ -387,54 +397,80 @@ def create_app(root: Path) -> Flask:
             )
         return grouped
 
-    def active_jobs(grouped: dict[str, list[dict]]) -> list[dict]:
-        """New, Viewed, Building, Built (and a returning Reconsider): one list, newest FOUND first (found date, then job_id).
-        Dashboard, shortlist and review navigation all use this, so a job never moves because its progress changed."""
+    def shortlisted(grouped: dict[str, list[dict]]) -> tuple[list[dict], list[dict]]:
+        """(confirmed, needs review) out of New, Viewed, Building, Built and a returning Reconsider, newest FOUND first (found date,
+        then job_id). Only confirmed geography is in the shortlist; unclear jobs are listed for review; work already started always stays."""
         jobs = [job for state in ("reconsider", "new", "apply") for job in grouped[state] if job["badge"] in ACTIVE_BADGES]
         jobs = sorted(jobs, key=lambda job: (job.get("found_event_at", ""), job.get("job_id", "")), reverse=True)
-        kept = []
+        confirmed, review = [], []
         for job in jobs:
             verdict, reason = area_verdict(job)
-            if verdict != "out" or job["badge"] not in ("New", "Viewed", "Reconsider"):    # work already started is never hidden
-                job["area_check"] = reason if verdict == "uncertain" else ""
-                kept.append(job)
-        return sorted(kept, key=lambda job: bool(job["area_check"]))      # confirmed matches first; stable inside each part
+            if verdict == "ok" or job["badge"] not in ("New", "Viewed", "Reconsider"):
+                confirmed.append(job)
+            elif verdict == "uncertain":
+                job["area_check"] = reason
+                review.append(job)
+        return confirmed, review
+
+    def is_unscored_find(job: dict) -> bool:
+        """Found by the app's own search (or a direct pull) and not yet scored: listed apart from the scored shortlist."""
+        return (job["badge"] in ("New", "Viewed", "Reconsider") and job.get("discovered_by") in NOT_THE_SCHEDULED_TASK
+                and not job.get("pre_application_match"))
+
+    def active_jobs(grouped: dict[str, list[dict]]) -> list[dict]:
+        """The confirmed shortlist. Dashboard, shortlist and review navigation all use this, so a job never moves because its
+        progress changed."""
+        return [job for job in shortlisted(grouped)[0] if not is_unscored_find(job)]
 
     def area_settings():
-        """The saved search area's settings, or None when no ZIP is saved (then the lists are shown as before)."""
+        """The confirmed search area's settings, or None when none is confirmed (then the lists are not filtered)."""
         if not hasattr(g, "_area_settings"):
             g._area_settings = settings_for(root) if geo.saved(root) else None
         return g._area_settings
 
     def area_verdict(job: dict) -> tuple[str, str]:
         settings = area_settings()
-        if settings is None:
-            return "ok", ""
-        verdict, reason = classify_locations(job.get("location", ""), settings=settings)
-        if verdict == "out" and settings.allow_remote and reason.endswith(f"from {settings.zip_code}") and remote_evidence(job.get("description", "")):
-            return "uncertain", "the description says remote, but the listed place is outside your distance"
-        return verdict, reason
+        return ("ok", "") if settings is None else job_verdict(job, settings)
 
-    @app.context_processor
-    def location_bar():
-        def search_area():
-            try:
-                settings = area_settings()
-                hidden = 0
-                if settings is not None:
-                    grouped = jobs_by_state()
-                    hidden = sum(1 for s in ("new", "reconsider") for job in grouped[s] if area_verdict(job)[0] == "out")
-                return {"saved": geo.saved(root), "hidden": hidden, "notes": settings.coverage_notes if settings else ()}
-            except Exception:
-                return None
-        return {"search_area": search_area}
+    def preference_form() -> dict:
+        """The Settings page's values: the confirmed area, the workplace choices, and the résumé's ZIP only as a suggestion."""
+        path = root / "00_profile" / "work_preferences.json"
+        preferences = read_json(path) if path.is_file() else {}
+        area = geo.saved(root)
+        workplace = [str(w).lower() for w in preferences.get("preferred_workplace") or preferences.get("workplace") or []]
+        if area and "include_remote" in area and "search_area" not in preferences:
+            workplace = [w for w in workplace if w != "remote"] + (["remote"] if area["include_remote"] else [])
+        return {"area": area, "workplace": workplace}
 
-    @app.post("/location-settings")
-    def save_location():
-        problem = geo.save(root, request.form.get("zip", ""), request.form.get("miles", ""), "include_remote" in request.form)
-        flash(problem or "Search area saved. It applies to the lists now and to your next search.", "error" if problem else "success")
-        back = urlparse(request.headers.get("Referer") or "")
-        return redirect(back.path if back.netloc == request.host and back.path.startswith("/") else url_for("dashboard"))
+    @app.route("/settings", methods=["GET", "POST"])
+    def settings_page():
+        form = preference_form()
+        status = 200
+        if request.method == "POST":
+            workplace = request.form.getlist("workplace")
+            area, problem = geo.check_area({**request.form.to_dict(), "include_remote": "remote" in workplace})
+            if not problem and not workplace:
+                problem = "Choose at least one of Remote, Hybrid or Onsite."
+            if not problem and request.form.get("confirm_area") != "yes":
+                problem = "Tick the box to confirm this is where you want to search."
+            if not problem:
+                geo.save(root, area, workplace)
+                from .feedback import write as write_feedback
+                write_feedback(root)
+                flash("Saved. It applies to your lists now and to your next search.", "success")
+                return redirect(url_for("settings_page"))
+            flash(problem, "error")
+            status = 400
+            typed = request.form.to_dict()
+            typed["include_areas"] = [line for line in typed.get("include_areas", "").splitlines() if line.strip()]
+            typed["other_countries"] = [c for c in typed.get("other_countries", "").split(",") if c.strip()]
+            form = {"area": typed, "workplace": workplace}
+        hidden, notes = 0, ()
+        if geo.saved(root):
+            grouped = jobs_by_state()
+            hidden = sum(1 for s in ("new", "reconsider") for job in grouped[s] if area_verdict(job)[0] == "out")
+            notes = area_settings().coverage_notes
+        return render_template("settings.html", hidden=hidden, notes=notes, **form), status
 
     def canonical_counts(grouped: dict[str, list[dict]]) -> dict[str, int]:
         """The ONE definition of the dashboard counts. The dashboard, /api/summary and the Universe's Career Services page all use it."""
@@ -567,14 +603,11 @@ def create_app(root: Path) -> Flask:
         context = {"name": name, "title": titles[name]}
         if name in ("shortlist", "saved"):
             grouped = jobs_by_state()
-            jobs = active_jobs(grouped) if name == "shortlist" else grouped["saved"]
-            if name == "shortlist":
-                check = [job for job in jobs if job.get("area_check")]
-                context["groups"] = sections.by_date([job for job in jobs if not job.get("area_check")])
-                if check:
-                    context["groups"] = [*context["groups"], ("Check eligibility", check)]
-            else:
-                context["groups"] = sections.by_date(jobs)
+            jobs, review = shortlisted(grouped) if name == "shortlist" else (grouped["saved"], [])
+            context["unscored_jobs"] = [job for job in jobs if name == "shortlist" and is_unscored_find(job)]
+            context["groups"] = sections.by_date([job for job in jobs if job not in context["unscored_jobs"]])
+            context["review_jobs"] = review
+            context["area_confirmed"] = bool(geo.saved(root))
             context["is_government"] = sections.is_government
             if name == "shortlist":
                 context["counts"] = canonical_counts(grouped)

@@ -52,7 +52,7 @@
   </section>
   {% endif %}
   <div class="description"><h3>Captured job description</h3>
-    {% if snapshot %}<p class="snapshot-note">{{ snapshot.description_characters }} characters · {% if description_complete %}full description{% else %}shortlist summary only{% endif %}{% if snapshot.capture_method %} · captured via {{ snapshot.capture_method|replace('_', ' ') }}{% endif %}</p>{% endif %}
+    {% if snapshot %}<p class="snapshot-note">{{ snapshot.description_characters }} characters · {% if description_complete %}captured page text, long enough to score (check the original for anything missing){% else %}shortlist summary only{% endif %}{% if snapshot.capture_method %} · captured via {{ snapshot.capture_method|replace('_', ' ') }}{% endif %}</p>{% endif %}
     <pre>{{ job.description }}</pre>
   </div>
   {% if not description_complete %}

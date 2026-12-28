@@ -19,6 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from . import geo
+from .search_settings import settings_for
 from .storage import QUEUE_STATES, now_iso, read_json, write_json_atomic
 
 FEEDBACK_NAME = "discovery_feedback.json"
@@ -104,7 +106,20 @@ def build(root: Path, now: datetime | None = None) -> dict[str, Any]:
         "purpose": ("Jobs I FOUND A CAREER already holds. Do not return these as new discoveries. "
                     "workflow_status is the user's decision, not proof that a posting closed; availability is separate dated evidence."),
         "job_count": len(jobs), "status_counts": counts, "jobs": jobs,
+        "search_preferences": search_preferences(root),
     }
+
+
+def search_preferences(root: Path) -> dict:
+    """The confirmed search area, for the scheduled search. {} when none is confirmed."""
+    area = geo.saved(root)
+    if not area:
+        return {}
+    settings = settings_for(root)
+    return {"home_zip": area["zip"], "home_state": settings.home_state, "radius_miles_straight_line": area["miles"],
+            "also_include": list(area.get("include_areas") or []), "onsite_or_hybrid": settings.allow_local,
+            "remote": settings.allow_remote, "would_relocate": settings.relocate,
+            "other_countries_permitted": list(area.get("other_countries") or []), "confirmed_at": area.get("confirmed_at", "")}
 
 
 def _signature(document: dict) -> str:

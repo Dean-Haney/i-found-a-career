@@ -1,9 +1,0 @@
-{# The saved search area, under the navigation on every Career page. One saved setting drives the searches and the lists. #}
-<form class="location-bar" method="post" action="{{ url_for('save_location') }}">
-  <label>ZIP <input name="zip" value="{{ area.saved.zip }}" inputmode="numeric" maxlength="5" size="6" required></label>
-  <label>Distance <input name="miles" value="{{ area.saved.miles }}" inputmode="numeric" type="number" min="1" max="500" required> miles (straight-line)</label>
-  <label><input type="checkbox" name="include_remote"{% if area.saved.get('include_remote', True) %} checked{% endif %}> Include remote</label>
-  <button class="button small">Save</button>
-  <span class="location-note">{% if not area.saved %}No ZIP saved yet: the old place rules still apply.{% else %}{% if area.hidden %}{{ area.hidden }} listed jobs outside this area are hidden, not deleted.{% endif %}{% endif %}</span>
-  {% if area.saved and area.notes %}<details><summary>What this search covers</summary><ul>{% for n in area.notes %}<li>{{ n }}</li>{% endfor %}</ul></details>{% endif %}
-</form>

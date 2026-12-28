@@ -1,0 +1,24 @@
+{
+  "examples": [
+    {
+      "approved": true,
+      "situation": "Remote job open to the candidate's state, employer headquartered elsewhere",
+      "lesson": "Geography passes. The employer's headquarters does not decide eligibility."
+    },
+    {
+      "approved": true,
+      "situation": "Remote job with occasional travel",
+      "lesson": "Travel is a risk to state, not a location failure. Required weekly office attendance outside the search area is different."
+    },
+    {
+      "approved": true,
+      "situation": "Experience in the same industry but not the system or workflow named",
+      "lesson": "Do not treat it as that experience. Record it as a gap."
+    },
+    {
+      "approved": true,
+      "situation": "A requirement the verified profile does not show (clearance, licence, certification)",
+      "lesson": "Record it as not established. Never infer it from related history such as military service."
+    }
+  ]
+}

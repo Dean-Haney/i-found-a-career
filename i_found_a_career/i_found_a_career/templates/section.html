@@ -16,10 +16,22 @@
       {% if jobs %}<div class="job-list">{% for job in jobs %}
         <a class="job-row" href="{{ url_for('review_job', job_id=job.job_id) }}">
           <div><strong>{{ job.title }}</strong><span>{{ job.company }}</span><span class="event-date">FOUND {{ job.found_event_date }}</span></div>
-          <div class="job-row-meta"><div class="job-row-location">{{ job.location or 'Location not listed' }}</div>{% if job.area_check %}<span class="pill" title="{{ job.area_check|e }}">check eligibility</span>{% endif %}
-            <span class="pill">{{ job.badge }}</span>{% if job.availability_view and job.availability_view.label %}<span class="pill deadline-{{ job.availability_view.state }}" title="{{ job.availability_view.evidence|e }}">{{ job.availability_view.label }}</span>{% endif %}{% if is_government(job) %}<span class="pill">government</span>{% endif %}{% if job.closed_indicator %}<span class="pill">post closed</span>{% endif %}</div>
+          <div class="job-row-meta"><div class="job-row-location">{{ job.location or 'Location not listed' }}</div><span class="pill">{{ job.badge }}</span>{% if job.availability_view and job.availability_view.label %}<span class="pill deadline-{{ job.availability_view.state }}" title="{{ job.availability_view.evidence|e }}">{{ job.availability_view.label }}</span>{% endif %}{% if is_government(job) %}<span class="pill">government</span>{% endif %}{% if job.closed_indicator %}<span class="pill">post closed</span>{% endif %}</div>
         </a>{% endfor %}</div>{% endif %}
     {% endfor %}
+    {% if unscored_jobs %}<details class="needs-review"><summary><strong>Found, not scored yet ({{ unscored_jobs|length }})</strong> · from the app's own search; open one to use Get Score</summary>
+      <div class="job-list">{% for job in unscored_jobs %}
+        <a class="job-row" href="{{ url_for('review_job', job_id=job.job_id) }}">
+          <div><strong>{{ job.title }}</strong><span>{{ job.company }}</span><span class="event-date">FOUND {{ job.found_event_date }}</span></div>
+          <div class="job-row-meta"><div class="job-row-location">{{ job.location or 'Location not listed' }}</div><span class="pill">{{ job.badge }}</span>{% if job.compensation and job.compensation != 'Not listed' %}<span class="pill">{{ job.compensation }}</span>{% endif %}</div>
+        </a>{% endfor %}</div></details>{% endif %}
+    {% if review_jobs %}<details class="needs-review"><summary><strong>Needs review ({{ review_jobs|length }})</strong> · not counted until the place or eligibility is clear</summary>
+      <div class="job-list">{% for job in review_jobs %}
+        <a class="job-row" href="{{ url_for('review_job', job_id=job.job_id) }}">
+          <div><strong>{{ job.title }}</strong><span>{{ job.company }}</span><span>{{ job.area_check }}</span></div>
+          <div class="job-row-meta"><div class="job-row-location">{{ job.location or 'Location not listed' }}</div><span class="pill">{{ job.badge }}</span></div>
+        </a>{% endfor %}</div></details>{% endif %}
+    {% if name == 'shortlist' and not area_confirmed %}<p class="note">No search area is confirmed, so this list is not filtered by place. <a href="{{ url_for('settings_page') }}">Set it in Settings.</a></p>{% endif %}
     {% if not groups|map('last')|map('length')|sum %}<div class="empty">{{ 'No new jobs are waiting for review.' if name == 'shortlist' else 'You have not saved any jobs.' }}</div>{% endif %}
   {% else %}
     {% if name == 'documents' %}

@@ -60,6 +60,8 @@ class SearchSettings:
     origin: tuple = ()                    # (latitude, longitude) of that ZIP
     radius_miles: int = 0
     coverage_notes: tuple = ()            # what the sources can and cannot search around the ZIP
+    relocate: bool = False                # U.S. jobs outside the area go to review instead of being left out
+    other_countries: tuple = ()           # countries the user permits; they are reviewed, never auto-accepted
 
 
 def _strings(value) -> list[str]:
@@ -138,8 +140,6 @@ def derive(preferences: dict, home_location: str = "") -> dict:
     stated = [s for s in stated if "remote" not in s.lower()]
     allow_remote = not workplace or "remote" in workplace
     allow_local = not workplace or "onsite" in workplace or "hybrid" in workplace
-    if not stated and home_location:
-        stated = [home_location]
     areas, places, states, cities, names = [], [], [], [], []
     for entry in stated:
         city, state = parse_place(entry)
@@ -183,18 +183,35 @@ def _read(path: Path) -> dict:
 
 
 def around_zip(area: dict, base: dict) -> dict:
-    """The saved ZIP, distance and remote choice, applied to every query and to filtering. Replaces the named places."""
+    """The confirmed search area, applied to every query and to filtering: within the distance of the home ZIP, OR in one of the
+    cities or counties also named. It replaces any other geography."""
     found = geo.resolve_zip(area["zip"])
     if not found:
         return {}
     lat, lon, code, city = found
-    state, radius, remote = CODE_TO_STATE.get(code, ""), int(area["miles"]), bool(area["include_remote"])
+    state, radius, remote = CODE_TO_STATE.get(code, ""), int(area["miles"]), bool(area.get("include_remote"))
     origin = (lat, lon)
+    area_terms, included, names, extra_cities = [], {}, [], []
+    for entry in area.get("include_areas") or ():
+        hit = geo.resolve_area(entry, US_STATES, code)
+        if not hit:
+            continue
+        kind, name, st = hit
+        names.append(name.title())
+        if kind == "county":
+            area_terms.append(f"{name}, {CODE_TO_STATE[st]}")
+            towns = geo.counties()[(name, st)]
+            sized = sorted((t for t in towns if (t, st) in geo.places()), key=lambda t: -geo.places()[(t, st)][2])
+            extra_cities += [(t, st) for t in sized[:1]]
+        else:
+            towns = {name}
+            extra_cities.append((name, st))
+        included.update({(t, st): None for t in sorted(towns)})
     agencies, others = {}, {}
     for slug, name in (base.get("public_agencies") or {}).items():
         town = name[8:].lower() if name.lower().startswith("city of ") else ""
         hit = geo.places().get((town, code)) if town else None
-        if hit and geo.miles(origin, hit) <= radius:
+        if (town, code) in included or (hit and geo.miles(origin, hit) <= radius):
             agencies[slug] = name
         elif not town:
             others[slug] = name
@@ -202,23 +219,29 @@ def around_zip(area: dict, base: dict) -> dict:
         agencies.update(others)
     near = [c for c, s in geo.cities_within(origin, radius) if s == code and c != city]
     where = f"{city.title()}, {state.title()}"
+    also_where = [f"{t.title()}, {CODE_TO_STATE[s].title()}" for t, s in extra_cities if (t, s) != (city, code)]
+    label = " or ".join([f"{radius} miles of {area['zip']}", *names])
     roles = base.get("role_terms") or ()
-    notes = ["Employer boards (Workday, Greenhouse, Lever, Ashby) cannot search by area: they list every opening and your distance is applied afterward. Which employers are listed comes from your job history.",
-             f"GovernmentJobs: {len(agencies)} known agencies near this ZIP." if agencies else "GovernmentJobs: NOT COVERED around this ZIP (no known agencies there).",
-             "CalCareers searches all of California; distance is applied afterward." if code == "ca" else "CalCareers: NOT COVERED (California state jobs only).",
+    notes = ["Employer boards (Workday, Greenhouse, Lever, Ashby) cannot search by area: they list every opening and your area is applied afterward. Which employers are listed comes from your job history.",
+             f"GovernmentJobs: {len(agencies)} known agencies in this area." if agencies else "GovernmentJobs: NOT COVERED in this area (no known agencies there).",
+             "CalCareers searches all of California; your area is applied afterward." if code == "ca" else "CalCareers: NOT COVERED (California state jobs only).",
              "Indeed, LinkedIn, CalJOBS and other blocked or unwired sources are not searched.",
-             "Shortlists imported from your AI search follow that search's own instructions, not this ZIP; they are only filtered here."]
+             "Your AI search is told this area through the feedback file only once its saved instructions say to read it; its results are filtered here either way."]
     return {
-        "area_label": f"{radius} miles of {area['zip']}", "area_terms": (), "places": (), "ambiguous_places": (),
+        "area_label": label, "area_terms": tuple(area_terms),
+        "places": tuple(f"{t}, {CODE_TO_STATE[s]}" for t, s in included),
+        "ambiguous_places": tuple(t for t, _ in included if geo.in_other_states(t)),
         "home_state": state, "home_state_codes": (code, state), "allow_remote": remote,
         "zip_code": area["zip"], "origin": origin, "radius_miles": radius, "coverage_notes": tuple(notes),
+        "relocate": bool(area.get("relocate")),
+        "other_countries": tuple(str(c).lower() for c in area.get("other_countries") or ()),
         "public_agencies": agencies,
-        "rh_cities": tuple(f"{_slug(c)}-{code}" for c in [city, *near][:3]),
+        "rh_cities": tuple(dict.fromkeys(f"{_slug(t)}-{s}" for t, s in [(city, code), *extra_cities, *((c, code) for c in near)]))[:5],
         "calcareers_terms": tuple(roles[:5]) if code == "ca" else (),
         "usajobs_location": where,
-        "usajobs_api_places": tuple(([{"LocationName": where, "Radius": str(radius)}] if base.get("allow_local", True) else [])
+        "usajobs_api_places": tuple(([{"LocationName": w, "Radius": str(radius)} for w in [where, *also_where]] if base.get("allow_local", True) else [])
                                     + ([{"RemoteIndicator": "True"}] if remote else [])),
-        "usajobs_api_note": f"{radius} miles of {where}" + (" or remote" if remote else ""),
+        "usajobs_api_note": label + (" or remote" if remote else ""),
     }
 
 

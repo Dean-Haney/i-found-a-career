@@ -33,6 +33,24 @@ def scoring_required(job: dict) -> bool:
     return not job.get("pre_application_match")
 
 
+def reviewed_examples(root: Path) -> list[str]:
+    """Judgement examples a person approved: the generic ones shipped with the app, then this installation's own. A file or entry
+    without "approved": true is never sent; a model's output does not become an example by itself."""
+    files = [Path(root) / "config" / "defaults" / "reviewed_examples.default.json",
+             *sorted((Path(root) / "00_profile" / "reviewed_examples").glob("*.json"))]
+    kept = []
+    for path in files:
+        if not path.is_file():
+            continue
+        data = read_json(path)
+        for entry in data.get("examples", [data]) if isinstance(data, dict) else []:
+            if entry.get("approved") is True and entry.get("lesson"):
+                kept.append(f"- {entry.get('situation', '')}: {entry['lesson']}".replace("- : ", "- "))
+    if not kept:
+        return []
+    return ["", "REVIEWED EXAMPLES (how to judge; they are not facts about this candidate):", *kept]
+
+
 def scoring_prompt(root: Path, job: dict) -> str:
     from .job_snapshot import description_is_complete, ensure_legacy_snapshot, snapshot_description
     if not scoring_required(job):
@@ -64,6 +82,7 @@ def scoring_prompt(root: Path, job: dict) -> str:
         "", "JOB FACTS:", json.dumps(job_facts, ensure_ascii=False, indent=2),
         "", "FULL JOB DESCRIPTION:", snapshot_description(root, job),
         "", "APPROVED FACTUAL PROFILE:", json.dumps(load("verified_experience.json"), ensure_ascii=False, indent=2),
+        *reviewed_examples(root),
         "", "WORK PREFERENCES:", json.dumps(load("work_preferences.json"), ensure_ascii=False, indent=2),
         "", "PROHIBITED CLAIMS:", json.dumps(load("prohibited_claims.json"), ensure_ascii=False, indent=2),
         "", "REQUIRED JSON SCHEMA:", json.dumps(MatchAnalysis.model_json_schema(), ensure_ascii=False, indent=2),
