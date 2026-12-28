@@ -66,4 +66,6 @@ Do not close a report with only “still manual”, “may be missing” or “c
 - Missing scores: the app's half is built (`scoring_queue.py`, contract in `SCORING_HANDOFF.md`). NOT connected. Next: add the
   block in `SCORING_HANDOFF.md` to the scheduled task. Verify: a result file arrives and its scores show in the app. Until then
   the jobs read "waiting for scoring". Automatic local scoring remains unproven and unused.
+- Automatic package build: works only with 2 GB of memory free and stops if it falls to 1 GB. Open browsers can use that up.
+  Next: free memory before building, or approve a different writer. Verify: a build completes from the button.
 - Scheduled preferences. The task is reported saved as V5. Verify: the next imported result says V5.
