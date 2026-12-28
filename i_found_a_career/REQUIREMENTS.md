@@ -32,7 +32,7 @@ waiting with new jobs you can actually take. A requirement marked (open) is not 
 - A judgement example reaches the scoring model only after a person marks it `"approved": true`
   (`00_profile/reviewed_examples/`, private; generic ones in `config/defaults/`). Model output is never a fact by itself.
 - Personal profiles, job records and credentials are never published.
-- A clean install is checked before the public package is called ready to use. (open)
+- A clean install is checked before the public package is called ready to use. (Passed for V1.14, commit d750c37.)
 
 ## Sync & Refresh completion contract
 One user action must orchestrate discovery, synchronization, import, eligibility checks, missing-field-only enrichment of incomplete existing records, and validated profile-based scoring for eligible discoveries. Deduplication must not prevent enrichment of an existing job with missing salary or score. Preserve accepted scores unless their replacement is explicitly authorized. Unvalidated outputs remain pending with a recorded reason; never fabricate completion.
@@ -56,3 +56,14 @@ Do not close a report with only “still manual”, “may be missing” or “c
 - Distinguish never captured, missing, confirmed not published, temporarily inaccessible, and unsupported source. A legacy “Not listed” without source verification is not proof of absence. Store verification provenance separately.
 - Confirmed absence is a completed check, not a reason to retry forever. Failed checks use bounded retry/backoff and retain an actionable reason. Do not invent missing content.
 - A missing score may use the validated scoring path only when required evidence is sufficient. An existing valid score is left alone. Report checked, completed, confirmed absent, blocked and pending counts without claiming completion for unresolved records.
+
+## Status of the ledger, 2026-12-28 (plan awaiting the owner's approval; none of it is built)
+- Missing pay. Many records already hold the figure in their captured description. Next: fill those offline with the existing
+  extractor after a sample check, then recheck only the remainder at the source. Verify: field-only change log; counts of filled,
+  confirmed absent, failed.
+- Missing scores. Blockers for local scoring: the last trial validated 0 of 6, the pilot is paused, the gateway refuses it during
+  quiet hours (weekdays 06:20-13:15), and it needs 2 GB free memory. Proposed supported path: the scheduled search that already
+  returns scored jobs also scores a small batch of unscored finds handed to it through the inbox folder. Verify: pilot batch,
+  each score passes the existing validators and is attached to the right record.
+- Scheduled preferences. The task is reported saved as V5. Verify: the next imported result says V5.
+
