@@ -35,7 +35,7 @@ waiting with new jobs you can actually take. A requirement marked (open) is not 
 - A clean install is checked before the public package is called ready to use. (open)
 
 ## Sync & Refresh completion contract
-One user action must orchestrate discovery, synchronization, import, eligibility checks, refresh/enrichment of incomplete existing records, and validated profile-based scoring for eligible discoveries. Deduplication must not prevent enrichment of an existing job with missing salary or score. Preserve accepted scores unless their replacement is explicitly authorized. Unvalidated outputs remain pending with a recorded reason; never fabricate completion.
+One user action must orchestrate discovery, synchronization, import, eligibility checks, missing-field-only enrichment of incomplete existing records, and validated profile-based scoring for eligible discoveries. Deduplication must not prevent enrichment of an existing job with missing salary or score. Preserve accepted scores unless their replacement is explicitly authorized. Unvalidated outputs remain pending with a recorded reason; never fabricate completion.
 
 Published compensation must be checked in both description and structured source fields. Retain amount/range, currency, period and relevant salary description. Refresh incomplete records through existing source adapters with pacing, retries and an auditable field-level update. No salary is inferred merely to fill a field. Source failure is distinct from confirmed absence of published salary.
 
@@ -48,3 +48,11 @@ Progress includes all stages and pending work, not just discovery. No overlap, d
 - Public readiness: retain clean-install evidence tied to the released commit; reconcile obsolete open labels when evidence establishes completion.
 
 Do not close a report with only “still manual”, “may be missing” or “connection unfinished”. Include the specific repair, current execution status, and exact remaining verification.
+
+## Missing-field-only repair scope
+- Scan every existing job record for missing required information, regardless of discovery source. This is not limited to Lever or newly imported jobs. Use the original posting and a supported source adapter where available.
+- Complete records are a no-op for enrichment and scoring: do not fetch them for repair, regenerate existing scores, or rewrite their fields. Separate explicitly authorized availability checks remain a distinct operation.
+- For an incomplete record, request only what is needed to recover missing information; fetch the source once where possible. Write only missing fields supported by evidence. Never overwrite populated fields, accepted scores, user decisions, identity, original dates or history as a side effect.
+- Distinguish never captured, missing, confirmed not published, temporarily inaccessible, and unsupported source. A legacy “Not listed” without source verification is not proof of absence. Store verification provenance separately.
+- Confirmed absence is a completed check, not a reason to retry forever. Failed checks use bounded retry/backoff and retain an actionable reason. Do not invent missing content.
+- A missing score may use the validated scoring path only when required evidence is sufficient. An existing valid score is left alone. Report checked, completed, confirmed absent, blocked and pending counts without claiming completion for unresolved records.
