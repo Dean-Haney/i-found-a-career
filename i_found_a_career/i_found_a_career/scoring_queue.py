@@ -1,0 +1,151 @@
+"""Hand unscored finds to the scheduled AI search through the inbox folder it already uses, and attach valid scores.
+
+The app writes scoring_request.json (versioned, stable job ids). The scheduled task answers with
+YYYY-MM-DD_scoring_result.json. A score is attached only to the job it was asked for, only while that job is still unscored,
+and only when it passes the same checks as a pasted score. Reading a result twice changes nothing. The exact task
+instruction is in SCORING_HANDOFF.md."""
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from .storage import now_iso, queue_file, read_json, write_json_atomic
+
+REQUEST_NAME = "scoring_request.json"
+RESULT_GLOB = "*_scoring_result*.json"
+REQUEST_SCHEMA, RESULT_SCHEMA = "ifac.scoring_request/1", "ifac.scoring_result/1"
+STATE = Path("07_agent_logs") / "scoring_queue.json"
+BATCH = 10
+RESEND_DAYS = 4
+
+
+def _state(root: Path) -> dict:
+    path = root / STATE
+    return read_json(path) if path.is_file() else {"jobs": {}, "processed": []}
+
+
+def _eligible(root: Path) -> list[dict]:
+    """Unscored finds that pass the geography rules and have enough posting text to judge."""
+    from . import geo
+    from .inbox import NOT_THE_SCHEDULED_TASK
+    from .job_snapshot import description_is_complete, posting_closed_reason
+    from .local_search import job_verdict
+    from .search_settings import settings_for
+    settings = settings_for(root) if geo.saved(root) else None
+    found = []
+    for state in ("new", "reconsider"):
+        for path in (root / "03_job_queue" / state).glob("*.json"):
+            job = read_json(path)
+            if job.get("pre_application_match") or job.get("discovered_by") not in NOT_THE_SCHEDULED_TASK:
+                continue
+            if settings is not None and job_verdict(job, settings)[0] != "ok":
+                continue
+            if not description_is_complete(root, job) or posting_closed_reason(root, job):
+                continue
+            found.append(job)
+    return sorted(found, key=lambda j: (j.get("first_seen", ""), j["job_id"]), reverse=True)
+
+
+def check_result(root: Path, job: dict, item: dict) -> tuple[dict, str]:
+    """(match, '') or ({}, why it is refused)."""
+    from .batch_scoring import prohibited_hits
+    from .models import MatchAnalysis
+    from .pre_application_scoring import expected_recommendation
+    if str(item.get("source_url", "")).rstrip("/") != str(job.get("source_url", "")).rstrip("/"):
+        return {}, "the result names a different posting"
+    try:
+        match = MatchAnalysis.model_validate({k: item[k] for k in MatchAnalysis.model_fields}).model_dump()
+    except Exception as exc:
+        return {}, f"not a valid score: {type(exc).__name__}"
+    if match["recommendation"] != expected_recommendation(match["score"]):
+        return {}, "the recommendation does not follow from the score"
+    hits = prohibited_hits(match, root)
+    return ({}, hits[0]) if hits else (match, "")
+
+
+def import_results(root: Path, inbox: Path, state: dict) -> dict:
+    from .job_packet import load_job_packet
+    from .pre_application_scoring import SCORING_RUBRIC_VERSION
+    totals = {"scored": 0, "rejected": 0, "ignored": 0}
+    for path in sorted(inbox.glob(RESULT_GLOB)):
+        try:
+            raw = path.read_bytes()
+            data = json.loads(raw.decode("utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest in state["processed"] or not isinstance(data, dict) or data.get("schema") != RESULT_SCHEMA:
+            continue
+        for item in data.get("results") or []:
+            entry = state["jobs"].get(str(item.get("job_id", "")))
+            source = queue_file(root, str(item.get("job_id", ""))) if entry else None
+            if not entry or entry["status"] != "waiting" or entry["request_id"] != data.get("request_id") or not source:
+                totals["ignored"] += 1
+                continue
+            job = read_json(source)
+            if job.get("pre_application_match"):
+                entry["status"] = "scored"
+                totals["ignored"] += 1
+                continue
+            match, problem = check_result(root, job, item)
+            if problem:
+                entry.update(status="rejected", reason=problem, rejections=entry.get("rejections", 0) + 1)
+                totals["rejected"] += 1
+                continue
+            job.update(pre_application_match=match, pre_application_match_source="scheduled_task_queue",
+                       pre_application_scored_at=now_iso(), scoring_rubric_version=SCORING_RUBRIC_VERSION)
+            write_json_atomic(source, job)
+            load_job_packet(root, job)
+            entry["status"] = "scored"
+            totals["scored"] += 1
+        state["processed"].append(digest)
+    return totals
+
+
+def write_request(root: Path, inbox: Path, state: dict, now: datetime) -> int:
+    """Keep up to BATCH jobs waiting; rewrite the request only when the list changes. Returns how many are in it."""
+    from .job_snapshot import snapshot_description
+    jobs = {j["job_id"]: j for j in _eligible(root)}
+    cutoff = (now - timedelta(days=RESEND_DAYS)).isoformat()
+    waiting = [i for i, e in state["jobs"].items() if e["status"] == "waiting" and i in jobs and e["sent_at"] > cutoff]
+    fresh = [i for i in jobs if i not in waiting and state["jobs"].get(i, {}).get("rejections", 0) < 2][:max(0, BATCH - len(waiting))]
+    ids = waiting + fresh
+    target = inbox / REQUEST_NAME
+    if not ids or (not fresh and target.is_file()):
+        return len(ids)
+    request_id = uuid.uuid4().hex[:12]
+    rubric = root / "config" / "pre_application_scoring_rubric.txt"
+    document = {
+        "schema": REQUEST_SCHEMA, "request_id": request_id, "created_at": now.isoformat(timespec="seconds"),
+        "rubric": rubric.read_text(encoding="utf-8") if rubric.is_file() else "",
+        "jobs": [{"job_id": i, "source_url": jobs[i].get("source_url", ""), "title": jobs[i].get("title", ""),
+                  "company": jobs[i].get("company", ""), "location": jobs[i].get("location", ""),
+                  "compensation": jobs[i].get("compensation", ""), "description": snapshot_description(root, jobs[i])[:12000]} for i in ids],
+    }
+    temp = inbox / (REQUEST_NAME + ".tmp")
+    temp.write_text(json.dumps(document, indent=1, ensure_ascii=False), encoding="utf-8")
+    temp.replace(target)
+    for i in ids:
+        state["jobs"][i] = {**state["jobs"].get(i, {}), "status": "waiting", "request_id": request_id, "sent_at": now.isoformat()}
+    return len(ids)
+
+
+def sync(root: Path, now: datetime | None = None) -> dict:
+    """Read any results, then top up the request. Without an inbox folder nothing happens and Get Score remains."""
+    from .feedback import drive_inbox_path
+    root = Path(root)
+    inbox = drive_inbox_path(root)
+    if inbox is None or not inbox.is_dir():
+        return {"status": "no inbox"}
+    state = _state(root)
+    totals = import_results(root, inbox, state)
+    totals["waiting"] = write_request(root, inbox, state, now or datetime.now(timezone.utc))
+    write_json_atomic(root / STATE, state)
+    return {"status": "ok", **totals}
+
+
+def waiting_ids(root: Path) -> set[str]:
+    return {i for i, e in _state(Path(root))["jobs"].items() if e["status"] == "waiting"}

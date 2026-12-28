@@ -403,6 +403,17 @@ def lever_pay(pay: dict | None) -> str:
     return f"{figures} {period}".strip()
 
 
+def greenhouse_pay(ranges: list | None) -> str:
+    """One USD range from Greenhouse's pay_input_ranges; '' when there is none or several differ."""
+    found = {(r.get("min_cents"), r.get("max_cents"), r.get("currency_type")) for r in ranges or []}
+    if len(found) != 1:
+        return ""
+    low, high, currency = next(iter(found))
+    if currency != "USD" or not low or not high:
+        return ""
+    return " - ".join(dict.fromkeys(f"${v / 100:,.2f}".removesuffix(".00") for v in (low, high)))
+
+
 # ------------------------------------------------------------------------------------------------------------------------ rejection memory
 REJECT_CONFIRMED_DAYS = 14         # a posting whose own page proved it outside the rules
 REJECT_SOFT_DAYS = 3               # a page too thin to judge (often a half-rendered page)
@@ -946,10 +957,11 @@ class Run:
             self._sub(result, name, BLOCKED if exc.kind == "blocked" else FAILED, exc.message)
 
     def _greenhouse(self, token):
-        data = self.http.get_json(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true")
+        data = self.http.get_json(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true&pay_transparency=true")
         for job in data.get("jobs", []):
             yield Posting(job.get("title", ""), job.get("company_name") or self._board_company("gh", token, token), (job.get("location") or {}).get("name", ""),
-                          job.get("absolute_url", ""), requisition=str(job.get("requisition_id") or ""), description=html_to_text(job.get("content", "")))
+                          job.get("absolute_url", ""), requisition=str(job.get("requisition_id") or ""), description=html_to_text(job.get("content", "")),
+                          compensation=greenhouse_pay(job.get("pay_input_ranges")))
 
     def _lever(self, token):
         data = self.http.get_json(f"https://api.lever.co/v0/postings/{token}?mode=json")
@@ -1403,11 +1415,31 @@ class PlaywrightBrowser:
 
 
 # ------------------------------------------------------------------------------------------------------------------------ entry points
+def after_search(run: "Run") -> dict:
+    """The rest of Sync & Refresh: fill missing pay (captured text, then the posting's source), then exchange scores."""
+    from . import enrich, scoring_queue
+    done = run.state.get("state")
+    run.state["state"] = "running"
+    out: dict = {}
+    for name, label, step in (("pay", "Checking missing pay", lambda: enrich.from_sources(run.root, run.http)),
+                              ("scoring", "Exchanging scores", lambda: scoring_queue.sync(run.root))):
+        run.save(label)
+        try:
+            out[name] = step()
+        except Exception as exc:
+            out[name] = {"status": "failed", "reason": f"{type(exc).__name__}: {str(exc)[:160]}"}
+    run.state["state"], run.state["after"] = done, out
+    run.save("Finished")
+    return out
+
+
 def run_locked(root: Path, lock: RunLock, **kwargs) -> dict:
     """Run one search while holding `lock`. Always releases it and always leaves a final status behind."""
     run = Run(root, **kwargs)
     try:
-        return run.execute()
+        state = run.execute()
+        after_search(run)
+        return state
     except Exception as exc:
         run.state["state"], run.state["error"] = "error", f"{type(exc).__name__}: {str(exc)[:160]}"
         run.state["finished_at"] = now_iso()

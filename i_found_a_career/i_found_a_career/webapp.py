@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from flask import Flask, abort, flash, g, redirect, render_template, request, send_from_directory, url_for
 
 from .cli import initialize
-from . import geo, sections
+from . import enrich, geo, pay, scoring_queue, sections
 from .inbox import NOT_THE_SCHEDULED_TASK
 from .local_search import job_verdict
 from .progress import ACTIVE_BADGES, job_progress, package_missing
@@ -432,6 +432,15 @@ def create_app(root: Path) -> Flask:
         settings = area_settings()
         return ("ok", "") if settings is None else job_verdict(job, settings)
 
+    @app.context_processor
+    def repair_status():
+        def repair_summary():
+            try:
+                return {"pay": enrich.summary(root), "waiting": len(scoring_queue.waiting_ids(root))}
+            except Exception:
+                return None
+        return {"repair_summary": repair_summary}
+
     def preference_form() -> dict:
         """The Settings page's values: the confirmed area, the workplace choices, and the résumé's ZIP only as a suggestion."""
         path = root / "00_profile" / "work_preferences.json"
@@ -607,6 +616,7 @@ def create_app(root: Path) -> Flask:
             context["unscored_jobs"] = [job for job in jobs if name == "shortlist" and is_unscored_find(job)]
             context["groups"] = sections.by_date([job for job in jobs if job not in context["unscored_jobs"]])
             context["review_jobs"] = review
+            context["waiting_ids"] = scoring_queue.waiting_ids(root)
             context["area_confirmed"] = bool(geo.saved(root))
             context["is_government"] = sections.is_government
             if name == "shortlist":
@@ -747,8 +757,7 @@ def create_app(root: Path) -> Flask:
                 location = request.form.get("location", "").strip()
                 compensation = request.form.get("compensation", "").strip()
                 if not compensation:
-                    from .fetcher import extract_compensation
-                    compensation = extract_compensation(description)
+                    compensation = pay.read_pay(description)["compensation"]
             else:
                 from bs4 import BeautifulSoup
                 from .inbox import canonical_url
@@ -801,7 +810,7 @@ def create_app(root: Path) -> Flask:
                                             "location": location, "requisition": requisition, "description": description}
                     raise needs_manual
                 from .fetcher import extract_compensation
-                compensation=extract_compensation(description,base_salary)
+                compensation = (extract_compensation(base_salary=base_salary) if base_salary else "") or pay.read_pay(description)["compensation"]
                 capture_source="source_url_import"
             from .fetcher import closed_posting_indicator, deadline_passed
             closed_indicator = closed_posting_indicator(description)
@@ -895,6 +904,7 @@ def create_app(root: Path) -> Flask:
             except Exception as exc:
                 fetch_error = str(exc)
             job["description"] = description
+            pay.fill(job, description)
             from .fetcher import closed_posting_indicator
             if closed_indicator := closed_posting_indicator(description):
                 job["closed_indicator"] = closed_indicator
@@ -929,6 +939,7 @@ def create_app(root: Path) -> Flask:
                 duplicate += 1
                 continue
             job = {"job_id": job_id, "created_at": now_iso(), "status": "new", **item, "description": description}
+            pay.fill(job, description)
             write_json_atomic(root / "03_job_queue" / "new" / f"{job_id}.json", job)
             from .job_snapshot import capture_job_snapshot
             capture_job_snapshot(root, job, description, "scheduler_payload")

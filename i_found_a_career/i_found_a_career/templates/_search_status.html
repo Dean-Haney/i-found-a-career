@@ -16,6 +16,7 @@
   {% if collection %}<p style="margin:.3rem 0;font-size:.9rem;opacity:.85">Last import: {{ collection.finished_at|localstamp or 'unknown' }} · {{ collection.added or 0 }} new · {{ collection.updated or 0 }} seen again · {{ collection.files_rejected or 0 }} rejected</p>{% endif %}
   <p style="margin:.3rem 0;font-size:.9rem;opacity:.85">Last scheduled AI search:
     {% if discovery.report and discovery.report.measured %}{{ discovery.report.run_date }} · {{ discovery.report.measured.new_discoveries }} new · {{ discovery.report.measured.known_jobs_returned_in_jobs }} already known{% else %}no report yet{% endif %}</p>
+  {% set rs = repair_summary() %}{% if rs %}<p style="margin:.3rem 0;font-size:.9rem;opacity:.85">Missing pay: {{ rs.pay.filled }} filled · {{ rs.pay.confirmed_absent }} not published · {{ rs.pay.ambiguous }} unclear · {{ rs.pay.failed }} failed · {{ rs.pay.pending }} still to check. Scores: {{ rs.waiting }} waiting for your scheduled AI search.</p>{% endif %}
   {% if ls.complete %}
   <p style="margin:.3rem 0"><strong>Coverage:</strong> every required job source was searched in the last run.</p>
   {% else %}

@@ -19,11 +19,11 @@
           <div class="job-row-meta"><div class="job-row-location">{{ job.location or 'Location not listed' }}</div><span class="pill">{{ job.badge }}</span>{% if job.availability_view and job.availability_view.label %}<span class="pill deadline-{{ job.availability_view.state }}" title="{{ job.availability_view.evidence|e }}">{{ job.availability_view.label }}</span>{% endif %}{% if is_government(job) %}<span class="pill">government</span>{% endif %}{% if job.closed_indicator %}<span class="pill">post closed</span>{% endif %}</div>
         </a>{% endfor %}</div>{% endif %}
     {% endfor %}
-    {% if unscored_jobs %}<details class="needs-review"><summary><strong>Found, not scored yet ({{ unscored_jobs|length }})</strong> · from the app's own search; open one to use Get Score</summary>
+    {% if unscored_jobs %}<details class="needs-review"><summary><strong>Found, not scored yet ({{ unscored_jobs|length }})</strong> · {% set n = unscored_jobs|selectattr('job_id', 'in', waiting_ids)|list|length %}{% if n %}{{ n }} waiting for scoring by your scheduled AI search{% else %}open one to use Get Score{% endif %}</summary>
       <div class="job-list">{% for job in unscored_jobs %}
         <a class="job-row" href="{{ url_for('review_job', job_id=job.job_id) }}">
           <div><strong>{{ job.title }}</strong><span>{{ job.company }}</span><span class="event-date">FOUND {{ job.found_event_date }}</span></div>
-          <div class="job-row-meta"><div class="job-row-location">{{ job.location or 'Location not listed' }}</div><span class="pill">{{ job.badge }}</span>{% if job.compensation and job.compensation != 'Not listed' %}<span class="pill">{{ job.compensation }}</span>{% endif %}</div>
+          <div class="job-row-meta"><div class="job-row-location">{{ job.location or 'Location not listed' }}</div><span class="pill">{{ job.badge }}</span>{% if job.job_id in waiting_ids %}<span class="pill">waiting for scoring</span>{% endif %}{% if job.compensation and job.compensation != 'Not listed' %}<span class="pill">{{ job.compensation }}</span>{% endif %}</div>
         </a>{% endfor %}</div></details>{% endif %}
     {% if review_jobs %}<details class="needs-review"><summary><strong>Needs review ({{ review_jobs|length }})</strong> · not counted until the place or eligibility is clear</summary>
       <div class="job-list">{% for job in review_jobs %}

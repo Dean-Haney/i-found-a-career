@@ -57,13 +57,13 @@ Do not close a report with only “still manual”, “may be missing” or “c
 - Confirmed absence is a completed check, not a reason to retry forever. Failed checks use bounded retry/backoff and retain an actionable reason. Do not invent missing content.
 - A missing score may use the validated scoring path only when required evidence is sufficient. An existing valid score is left alone. Report checked, completed, confirmed absent, blocked and pending counts without claiming completion for unresolved records.
 
-## Status of the ledger, 2026-12-28 (plan awaiting the owner's approval; none of it is built)
-- Missing pay. Many records already hold the figure in their captured description. Next: fill those offline with the existing
-  extractor after a sample check, then recheck only the remainder at the source. Verify: field-only change log; counts of filled,
-  confirmed absent, failed.
-- Missing scores. Blockers for local scoring: the last trial validated 0 of 6, the pilot is paused, the gateway refuses it during
-  quiet hours (weekdays 06:20-13:15), and it needs 2 GB free memory. Proposed supported path: the scheduled search that already
-  returns scored jobs also scores a small batch of unscored finds handed to it through the inbox folder. Verify: pilot batch,
-  each score passes the existing validators and is attached to the right record.
+## Status of the ledger, 2026-12-28
+- Missing pay: built. New jobs are read on entry (`pay.py`); Sync & Refresh fills the rest from the captured text, then from the
+  posting's source (`enrich.py`). Only empty pay fields are written, with a backup and a log. Results: filled, confirmed not
+  published, unclear (several figures, another currency, one location only, unlabelled), failed (retried after 1, 3 and 7 days).
+  Still open: a failed source that answers "not found" usually means the employer removed the posting; marking such jobs closed
+  needs the owner's approval because it changes what is listed.
+- Missing scores: the app's half is built (`scoring_queue.py`, contract in `SCORING_HANDOFF.md`). NOT connected. Next: add the
+  block in `SCORING_HANDOFF.md` to the scheduled task. Verify: a result file arrives and its scores show in the app. Until then
+  the jobs read "waiting for scoring". Automatic local scoring remains unproven and unused.
 - Scheduled preferences. The task is reported saved as V5. Verify: the next imported result says V5.
-

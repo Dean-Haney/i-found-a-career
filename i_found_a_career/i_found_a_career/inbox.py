@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from .cli import initialize
 from .models import MatchAnalysis
+from . import enrich, pay, scoring_queue
 from .storage import QUEUE_STATES, make_job_id, now_iso, read_json, write_json_atomic
 
 
@@ -186,7 +187,8 @@ def import_shortlist_file(root: Path, path: Path) -> dict:
                 snapshots.append(path.name)
             job["listing_status"] = "seen_online"
             job["location"] = data["location"] or job.get("location", "")
-            job["compensation"] = data["compensation"] or job.get("compensation", "")
+            if not pay.missing(data["compensation"]) or pay.missing(job.get("compensation")):
+                job["compensation"] = data["compensation"] or job.get("compensation", "")      # "Not listed" never erases pay
             if data.get("pre_application_match"):
                 job["pre_application_match"] = data["pre_application_match"]
             if existing_path.parent.name == "passed":
@@ -217,6 +219,7 @@ def import_shortlist_file(root: Path, path: Path) -> dict:
         if closed_indicator := closed_posting_indicator(data["description"]):
             job["closed_indicator"] = closed_indicator
             job["closed_detected_at"] = now_iso()
+        pay.fill(job, data["description"])
         from .deadline import attach as attach_availability
         attach_availability(job, data["description"])
         write_json_atomic(root / "03_job_queue" / "new" / f"{job_id}.json", job)
@@ -313,6 +316,11 @@ def process_inbox(root: Path) -> dict:
     if totals["status"] == "success" and totals["files_processed"] and totals["jobs_received"] == 0:
         totals["message"] = "The scheduled search completed successfully; no qualifying jobs were found."
     totals["finished_at"] = now_iso()
+    for name, step in (("pay_from_text", enrich.from_captured_text), ("scoring_queue", scoring_queue.sync)):
+        try:                                            # repairs and scoring never turn a good import into a failed one
+            totals[name] = step(root)
+        except Exception as exc:
+            totals[name] = {"status": "failed", "reason": f"{type(exc).__name__}: {str(exc)[:160]}"}
     write_json_atomic(root / "07_agent_logs" / "latest_inbox_import.json", totals)
     try:
         from .feedback import write as write_feedback
