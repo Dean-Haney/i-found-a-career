@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from flask import Flask, abort, flash, g, redirect, render_template, request, send_from_directory, url_for
 
 from .cli import initialize
-from . import enrich, geo, pay, scoring_queue, sections
+from . import career_folder, enrich, geo, pay, scoring_queue, sections
 from .inbox import NOT_THE_SCHEDULED_TASK
 from .local_search import job_verdict
 from .progress import ACTIVE_BADGES, job_progress, package_missing
@@ -616,6 +616,7 @@ def create_app(root: Path) -> Flask:
             context["unscored_jobs"] = [job for job in jobs if name == "shortlist" and is_unscored_find(job)]
             context["groups"] = sections.by_date([job for job in jobs if job not in context["unscored_jobs"]])
             context["review_jobs"] = review
+            career_folder.write(root)
             context["waiting_ids"] = scoring_queue.waiting_ids(root)
             context["area_confirmed"] = bool(geo.saved(root))
             context["is_government"] = sections.is_government

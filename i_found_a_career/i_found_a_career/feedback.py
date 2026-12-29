@@ -116,7 +116,9 @@ def search_preferences(root: Path) -> dict:
     if not area:
         return {}
     settings = settings_for(root)
-    return {"home_zip": area["zip"], "home_state": settings.home_state, "radius_miles_straight_line": area["miles"],
+    path = Path(root) / "00_profile" / "work_preferences.json"
+    goals = (read_json(path) if path.is_file() else {}).get("target_roles") or []
+    return {"career_goals": goals, "home_zip": area["zip"], "home_state": settings.home_state, "radius_miles_straight_line": area["miles"],
             "also_include": list(area.get("include_areas") or []), "onsite_or_hybrid": settings.allow_local,
             "remote": settings.allow_remote, "would_relocate": settings.relocate,
             "other_countries_permitted": list(area.get("other_countries") or []), "confirmed_at": area.get("confirmed_at", "")}

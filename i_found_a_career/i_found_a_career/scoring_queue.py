@@ -118,8 +118,11 @@ def write_request(root: Path, inbox: Path, state: dict, now: datetime) -> int:
         return len(ids)
     request_id = uuid.uuid4().hex[:12]
     rubric = root / "config" / "pre_application_scoring_rubric.txt"
+    preferences = root / "00_profile" / "work_preferences.json"
+    goals = (read_json(preferences) if preferences.is_file() else {}).get("target_roles") or []
     document = {
         "schema": REQUEST_SCHEMA, "request_id": request_id, "created_at": now.isoformat(timespec="seconds"),
+        "career_goals": goals,          # context only: the rubric scores the work, not the title
         "rubric": rubric.read_text(encoding="utf-8") if rubric.is_file() else "",
         "jobs": [{"job_id": i, "source_url": jobs[i].get("source_url", ""), "title": jobs[i].get("title", ""),
                   "company": jobs[i].get("company", ""), "location": jobs[i].get("location", ""),
