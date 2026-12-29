@@ -69,3 +69,12 @@ Do not close a report with only “still manual”, “may be missing” or “c
 - Automatic package build: works only with 2 GB of memory free and stops if it falls to 1 GB. Open browsers can use that up.
   Next: free memory before building, or approve a different writer. Verify: a build completes from the button.
 - Scheduled preferences. The task is reported saved as V5. Verify: the next imported result says V5.
+
+## Where the saved career goals are used
+The one source is `00_profile/work_preferences.json` (`target_roles`). `my_career/` is a copy for reading; nothing is read from it.
+- App search: title terms come from the goals on a standard install. Where `config/search_settings.json` overrides `role_terms`,
+  that list is used instead and editing the goals does not change this app's search.
+- Scheduled search: `discovery_feedback.json` carries them as `search_preferences.career_goals` (context; the task text decides).
+- Scoring: inside the work preferences in the Get Score prompt, and as `career_goals` in the scoring request.
+- No keyword number is a match score. Only a validated `pre_application_match` is a score.
+
