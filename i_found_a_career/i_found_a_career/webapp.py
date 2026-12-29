@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from flask import Flask, abort, flash, g, redirect, render_template, request, send_from_directory, url_for
 
 from .cli import initialize
-from . import career_folder, enrich, geo, pay, scoring_queue, sections
+from . import career_folder, enrich, geo, package_queue, pay, scoring_queue, sections
 from .inbox import NOT_THE_SCHEDULED_TASK
 from .local_search import job_verdict
 from .progress import ACTIVE_BADGES, job_progress, package_missing
@@ -1114,10 +1114,13 @@ def create_app(root: Path) -> Flask:
         description_complete = description_is_complete(root, job)
         if request.method == "GET":
             folder = root / "APPLIED" / application_folder_name(job)
+            if package_queue.status_of(root, job_id).get("status") == "waiting":
+                package_queue.sync(root)
             if (folder / "preparation_result.json").exists():
                 return redirect(url_for("application_ready", job_id=job_id))
             return render_template("prepare.html", job=job, packet=packet,
-                                   description_complete=description_complete, auto_mode=_auto_mode())
+                                   description_complete=description_complete, auto_mode=_auto_mode(),
+                                   inbox_ready=package_queue.inbox_ready(root), sent=package_queue.status_of(root, job_id))
         try:
             from .preparation_queue import request_preparation
             request_preparation(root, job, True)
@@ -1126,6 +1129,19 @@ def create_app(root: Path) -> Flask:
             flash(str(exc), "error")
             return render_template("prepare.html", job=job, packet=packet,
                                    description_complete=description_complete, auto_mode=_auto_mode()), 400
+
+    @app.post("/jobs/<job_id>/send-package")
+    def send_package(job_id: str):
+        source = queue_file(root, job_id)
+        if not source:
+            flash("Job not found.", "error")
+            return redirect(url_for("dashboard"))
+        try:
+            package_queue.send(root, read_json(source))
+            flash("Sent to your Google Drive inbox. The package is built when the answer arrives. Nothing was submitted.", "success")
+        except Exception as exc:
+            flash(str(exc), "error")
+        return redirect(url_for("prepare_options", job_id=job_id))
 
     def _auto_mode() -> str:
         from .model_client import load_access

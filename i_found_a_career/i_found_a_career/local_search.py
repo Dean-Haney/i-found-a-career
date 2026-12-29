@@ -200,7 +200,7 @@ def title_fit(title: str, settings: SearchSettings) -> str | None:
     t = (title or "").lower()
     if any(_word(term, t) for term in settings.exclude_terms):
         return None
-    if any(_word(term, t) for term in settings.role_terms):
+    if any(_word(term, t) for term in (*settings.role_terms, *settings.goal_terms)):
         return "named"
     if any(_word(word, t) for word in settings.short_role_words):
         return "named"
@@ -1417,12 +1417,13 @@ class PlaywrightBrowser:
 # ------------------------------------------------------------------------------------------------------------------------ entry points
 def after_search(run: "Run") -> dict:
     """The rest of Sync & Refresh: fill missing pay (captured text, then the posting's source), then exchange scores."""
-    from . import enrich, scoring_queue
+    from . import enrich, package_queue, scoring_queue
     done = run.state.get("state")
     run.state["state"] = "running"
     out: dict = {}
     for name, label, step in (("pay", "Checking missing pay", lambda: enrich.from_sources(run.root, run.http)),
-                              ("scoring", "Exchanging scores", lambda: scoring_queue.sync(run.root))):
+                              ("scoring", "Exchanging scores", lambda: scoring_queue.sync(run.root)),
+                              ("packages", "Building returned packages", lambda: package_queue.sync(run.root))):
         run.save(label)
         try:
             out[name] = step()

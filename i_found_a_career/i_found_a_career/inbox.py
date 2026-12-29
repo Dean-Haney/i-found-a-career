@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from .cli import initialize
 from .models import MatchAnalysis
-from . import enrich, pay, scoring_queue
+from . import enrich, package_queue, pay, scoring_queue
 from .storage import QUEUE_STATES, make_job_id, now_iso, read_json, write_json_atomic
 
 
@@ -316,7 +316,8 @@ def process_inbox(root: Path) -> dict:
     if totals["status"] == "success" and totals["files_processed"] and totals["jobs_received"] == 0:
         totals["message"] = "The scheduled search completed successfully; no qualifying jobs were found."
     totals["finished_at"] = now_iso()
-    for name, step in (("pay_from_text", enrich.from_captured_text), ("scoring_queue", scoring_queue.sync)):
+    for name, step in (("pay_from_text", enrich.from_captured_text), ("scoring_queue", scoring_queue.sync),
+                       ("package_queue", package_queue.sync)):
         try:                                            # repairs and scoring never turn a good import into a failed one
             totals[name] = step(root)
         except Exception as exc:

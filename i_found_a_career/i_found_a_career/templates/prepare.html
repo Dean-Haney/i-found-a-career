@@ -11,10 +11,18 @@
   {% if packet.contacts %}{% for contact in packet.contacts %}<p><strong>{{ contact.name or contact.organization }}</strong> · {{ contact.contact_type|replace('_', ' ')|title }}<br>{{ contact.phone or '' }}{% if contact.phone and contact.email %} · {% endif %}{{ contact.email or '' }}<br><a href="{{ contact.source_url }}" target="_blank" rel="noopener">Verified public source</a></p>{% endfor %}
   {% elif packet.contact_status == 'research_incomplete' %}<p>No contact was verified because one or more public sources were unavailable. This does not block preparation.</p>
   {% else %}<p>No verified public recruiter or hiring contact was found. This does not block preparation.</p>{% endif %}
+  {% if inbox_ready %}
+  {% if sent.status == 'waiting' %}<p class="inline-warning">Sent {{ sent.sent_at[:10] }}. Waiting for your AI search to answer. Reload this page to check. To get it now, tell ChatGPT: <strong>Run the package job from the morning task now.</strong></p>
+  {% elif sent.status == 'rejected' %}<p class="inline-warning">The answer was not used: {{ sent.reason }} You can send it again.</p>{% endif %}
+  <form method="post" action="{{ url_for('send_package', job_id=job.job_id) }}" onsubmit="document.getElementById('send-button').disabled=true;">
+    <p class="muted">This puts your verified profile and this job in your Google Drive inbox for ChatGPT to write the package.</p>
+    <div class="actions"><button id="send-button" class="button primary" {% if not description_complete %}disabled{% endif %}>{{ 'Send again' if sent.status else 'Have ChatGPT write it' }}</button></div>
+  </form>
+  {% endif %}
   {% if auto_mode %}
   <p class="muted">Automatic build ({{ auto_mode }} mode): the writer model drafts, hard checks gate it, the auditor model checks every claim, then the package folder opens. Nothing is submitted.</p>
   <form method="post" action="{{ url_for('build_application_package', job_id=job.job_id) }}" onsubmit="var b=document.getElementById('build-button');b.disabled=true;b.textContent='Starting…';">
-    <div class="actions">{% if job.source_url %}<a class="button" target="_blank" rel="noopener" href="{{ url_for('open_posting', job_id=job.job_id) }}">VISIT JOB LISTING</a>{% endif %}<a class="button" href="{{ url_for('review_job', job_id=job.job_id) }}">Back to Job Detail</a><button id="build-button" class="button primary" {% if not description_complete %}disabled{% endif %}>Build Application Package</button></div>
+    <div class="actions">{% if job.source_url %}<a class="button" target="_blank" rel="noopener" href="{{ url_for('open_posting', job_id=job.job_id) }}">VISIT JOB LISTING</a>{% endif %}<a class="button" href="{{ url_for('review_job', job_id=job.job_id) }}">Back to Job Detail</a><button id="build-button" class="button{% if not inbox_ready %} primary{% endif %}" {% if not description_complete %}disabled{% endif %}>Build Application Package</button></div>
   </form>
   <form method="post" class="manual-handoff" onsubmit="document.getElementById('prepare-button').disabled=true;document.getElementById('prepare-button').textContent='Preparing…';">
     <div class="actions"><button id="prepare-button" class="button" {% if not description_complete %}disabled{% endif %}>Copy and paste to an AI assistant instead</button></div>

@@ -17,3 +17,19 @@ Upload one UTF-8 JSON file named YYYY-MM-DD_scoring_result.json (today's Pacific
 recommendation follows the score: 88-100 APPLY_FIRST, 75-87 APPLY, 60-74 SAVE, 0-59 PASS.
 Copy job_id, source_url and request_id exactly. One result per job. Never change the request file.
 ```
+
+# Application packages written by your AI search
+
+On a job's **Prepare** page, **Have ChatGPT write it** puts that job and your verified profile in `package_request.json`
+in the same inbox folder. Add this block to the same scheduled task. It also runs when you ask for it.
+
+```text
+THIRD JOB: WRITE REQUESTED APPLICATION PACKAGES
+Open package_request.json in the same Google Drive folder. If it is missing, its "schema" is not
+"ifac.package_request/1", or "requests" is empty, skip this silently. Otherwise follow each request's "instructions" exactly.
+Use only the facts inside those instructions. Do not submit or send anything to any employer.
+Upload one UTF-8 JSON file named YYYY-MM-DD_package_result.json (today's Pacific date; add _2, _3 if that name exists):
+{"schema": "ifac.package_result/1", "results": [
+  {"request_id": "<copied>", "job_id": "<copied>", "result": <the JSON object the instructions ask for>}]}
+Never change the request file.
+```

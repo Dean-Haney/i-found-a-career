@@ -67,13 +67,14 @@ Do not close a report with only “still manual”, “may be missing” or “c
   block in `SCORING_HANDOFF.md` to the scheduled task. Verify: a result file arrives and its scores show in the app. Until then
   the jobs read "waiting for scoring". Automatic local scoring remains unproven and unused.
 - Automatic package build: works only with 2 GB of memory free and stops if it falls to 1 GB. Open browsers can use that up.
-  Next: free memory before building, or approve a different writer. Verify: a build completes from the button.
+  Second route built: **Have ChatGPT write it** on the Prepare page (`package_queue.py`). NOT connected until the third
+  block in `SCORING_HANDOFF.md` is in the scheduled task. Verify: a result file arrives and the package opens in the app.
 - Scheduled preferences. The task is reported saved as V5. Verify: the next imported result says V5.
 
 ## Where the saved career goals are used
 The one source is `00_profile/work_preferences.json` (`target_roles`). `my_career/` is a copy for reading; nothing is read from it.
-- App search: title terms come from the goals on a standard install. Where `config/search_settings.json` overrides `role_terms`,
-  that list is used instead and editing the goals does not change this app's search.
+- App search: every saved goal names a matching title, also where `config/search_settings.json` overrides `role_terms`. Goals
+  that no existing query would find are queried too, at most four extra per source. A live search has not run since.
 - Scheduled search: `discovery_feedback.json` carries them as `search_preferences.career_goals` (context; the task text decides).
 - Scoring: inside the work preferences in the Get Score prompt, and as `career_goals` in the scoring request.
 - No keyword number is a match score. Only a validated `pre_application_match` is a score.

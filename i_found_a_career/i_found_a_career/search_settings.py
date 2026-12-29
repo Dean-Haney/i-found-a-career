@@ -28,11 +28,13 @@ US_STATES = {
     "tennessee": "tn", "texas": "tx", "utah": "ut", "vermont": "vt", "virginia": "va", "washington": "wa", "west virginia": "wv",
     "wisconsin": "wi", "wyoming": "wy"}
 CODE_TO_STATE = {code: name for name, code in US_STATES.items()}
+GOAL_QUERIES = 4          # extra searches per source for goals nothing else would ask for
 
 
 @dataclass(frozen=True)
 class SearchSettings:
     role_terms: tuple = ()
+    goal_terms: tuple = ()                # the saved career goals; they count even when an override lists other titles
     exclude_terms: tuple = ()
     short_role_words: tuple = ()          # whole words that alone make a title a named match, e.g. an abbreviation
     broad_words: tuple = ()               # a title holding one of these is kept and flagged "check the fit"
@@ -245,6 +247,19 @@ def around_zip(area: dict, base: dict) -> dict:
     }
 
 
+def add_career_goals(values: dict, preferences: dict) -> None:
+    """Make every saved career goal count: it names a matching title, and a goal no existing query would find is queried too."""
+    goals = tuple(dict.fromkeys(g.lower() for g in _strings(preferences.get("target_roles"))))
+    values["goal_terms"] = goals
+    for key, shape in (("workday_queries", str), ("rh_terms", _slug), ("calcareers_terms", str),
+                       ("usajobs_terms", str), ("usajobs_api_keywords", str)):
+        have = tuple(values.get(key) or ())
+        if not have:          # that source is off for this search area; goals do not turn it on
+            continue
+        extra = [shape(g) for g in goals if not any(q.lower() in shape(g).lower() for q in have)]
+        values[key] = have + tuple(dict.fromkeys(extra))[:GOAL_QUERIES]
+
+
 def settings_for(root: Path) -> SearchSettings:
     root = Path(root)
     profile = _read(root / "00_profile" / "verified_experience.json")
@@ -253,4 +268,5 @@ def settings_for(root: Path) -> SearchSettings:
     area = geo.saved(root)
     if area:
         values.update(around_zip(area, values))
+    add_career_goals(values, _read(root / PREFERENCES))
     return SearchSettings(**{k: (v if isinstance(v, (dict, str, bool, int)) else tuple(v)) for k, v in values.items()})
