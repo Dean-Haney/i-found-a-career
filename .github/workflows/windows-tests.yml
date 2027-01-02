@@ -28,8 +28,6 @@ jobs:
       - name: Set the test runner's Pacific timezone
         run: tzutil /s "Pacific Standard Time"
       - name: Run project tests
-        env:
-          TZ: America/Los_Angeles
         run: python -m pytest -q --junitxml=test-results.xml
       - name: Keep test results
         if: always()

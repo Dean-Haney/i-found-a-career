@@ -145,7 +145,7 @@ class DriveSyncTests(Base):
         write_json_atomic(self.root / "config" / "agent_config.json", {"google_drive_inbox": str(inbox)})
         result = self.run_sync()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((self.root / "09_job_inbox" / "incoming" / handoff.name).exists())
+        self.assertTrue((self.root / "09_job_inbox" / "incoming" / handoff.name).exists(), result.stdout + result.stderr)
         for path in (drive / "family-photos.txt", inbox / "notes.txt", handoff):
             self.assertTrue(path.exists(), path)
 
