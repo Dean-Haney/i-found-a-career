@@ -53,7 +53,9 @@ Push-Location $Destination
 try {
     & $Python -m i_found_a_career.cli --root $Destination install-defaults
     if ($LASTEXITCODE -ne 0) { throw "install-defaults failed." }
-    & $Python -m unittest discover -s tests -v
+    & $Python -m pip install pytest pytest-subtests
+    if ($LASTEXITCODE -ne 0) { throw "Test tool installation failed with exit code $LASTEXITCODE." }
+    & $Python -m pytest -q
     if ($LASTEXITCODE -ne 0) { throw "Career Agent tests failed with exit code $LASTEXITCODE." }
 } finally {
     Pop-Location
