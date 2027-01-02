@@ -113,6 +113,31 @@ def read_pay(text: str) -> dict:
     return out
 
 
+_PERIODS = ((r"hour|/\s?hr\b", 2080), (r"week|/\s?wk\b", 52), (r"month|/\s?mo\b", 12), (r"year|annual|/\s?yr\b", 1))
+
+
+def _yearly_top(segment: str) -> float | None:
+    """The most one stated pay offers, per year. None when that cannot be told."""
+    text = segment.lower()
+    if re.search(r"[€£]|\b(cad|eur|gbp|aud|inr)\b|\+|\b(from|starting|minimum|at least|more)\b|doe", text):
+        return None
+    found = re.findall(r"\$\s?(\d[\d,]*(?:\.\d+)?)\s*(k\b)?(?:\s*(?:-|–|—|to)\s*\$?\s?(\d[\d,]*(?:\.\d+)?)\s*(k\b)?)?", text)
+    amounts = [float(n.replace(",", "")) * (1000 if k else 1) for low, lk, high, hk in found for n, k in ((low, lk), (high, hk)) if n]
+    if not amounts:
+        return None
+    top = max(amounts)
+    factor = next((f for pattern, f in _PERIODS if re.search(pattern, text)), 1 if top >= 10000 else None)
+    return top * factor if factor else None
+
+
+def below_minimum(compensation: str, yearly_minimum: float) -> bool:
+    """True only when every stated pay tops out under the minimum. A range that reaches it, or unclear pay, is not below."""
+    if missing(compensation):
+        return False
+    tops = [_yearly_top(part) for part in str(compensation).split(";")]
+    return all(top is not None and top < yearly_minimum for top in tops)
+
+
 def missing(compensation) -> bool:
     return str(compensation or "").strip().lower() in ("", "not listed", "not stated")
 

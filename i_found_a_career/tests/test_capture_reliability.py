@@ -129,8 +129,8 @@ def test_stale_score_is_visible_on_the_job_page(opportunity):
     app = create_app(root)
     app.config["BYPASS_ONBOARDING"] = True
     page = app.test_client().get(f"/jobs/{job['job_id']}").data.decode()
-    assert "Score needs review" in page
-    assert "Reassess current posting" in page
+    assert "Earlier score" in page
+    assert "score it now" in page
 
 
 def test_submitted_package_cannot_be_rebuilt(opportunity):
@@ -153,8 +153,8 @@ def test_ready_page_identifies_documents_built_from_the_summary(opportunity):
     app = create_app(root)
     app.config["BYPASS_ONBOARDING"] = True
     page = app.test_client().get(f"/jobs/{job['job_id']}/ready").data.decode()
-    assert "Rebuild recommended" in page
-    assert "earlier description" in page
+    assert "Updated posting available. Rebuild your documents." in page
+    assert "APPLICATION READY" not in page and "package is ready" not in page
 
 
 def test_repeat_discovery_does_not_replace_an_existing_assessment(opportunity):

@@ -13,7 +13,8 @@ from pydantic import BaseModel, Field
 from .cli import initialize
 from .models import MatchAnalysis
 from . import enrich, package_queue, pay, scoring_queue
-from .storage import QUEUE_STATES, make_job_id, now_iso, read_json, write_json_atomic
+from . import listing
+from .storage import QUEUE_STATES, make_job_id, now_iso, queue_file, read_json, write_json_atomic
 
 
 class InboxJob(BaseModel):
@@ -102,11 +103,19 @@ def _all_queue_files(root: Path):
         yield from (root / "03_job_queue" / state).glob("*.json")
 
 
-def _find_existing(root: Path, source_url: str) -> Path | None:
-    wanted = canonical_url(source_url)
+def _find_existing(root: Path, source_url: str, item: dict | None = None) -> Path | None:
+    """The record this sighting belongs to: the same link, or (given the sighting) the same opening under another link."""
+    from .listing import link_key, same_opening
+    wanted = link_key(source_url)
+    found = None
     for path in _all_queue_files(root):
-        if canonical_url(read_json(path).get("source_url", "")) == wanted:
-            return path
+        job = read_json(path)
+        if link_key(job.get("source_url", "")) == wanted or (item and same_opening(job, item)):
+            found = path
+            if path.parent.name != "merged":
+                return path
+    if found:                                          # a combined record: answer with the one that carries on
+        return queue_file(root, read_json(found).get("merged_into", "")) or found
     return None
 
 
@@ -174,7 +183,7 @@ def import_shortlist_file(root: Path, path: Path) -> dict:
         data["source_url"] = canonical_url(data["source_url"])
         if not data["source_url"].startswith(("http://", "https://")):
             raise ValueError(f"Invalid source URL for {data['title']}: {data['source_url']}")
-        existing_path = _find_existing(root, data["source_url"])
+        existing_path = _find_existing(root, data["source_url"], data)
         if existing_path:
             job = read_json(existing_path)
             from .job_snapshot import ensure_legacy_snapshot
@@ -317,7 +326,7 @@ def process_inbox(root: Path) -> dict:
         totals["message"] = "The scheduled search completed successfully; no qualifying jobs were found."
     totals["finished_at"] = now_iso()
     for name, step in (("pay_from_text", enrich.from_captured_text), ("scoring_queue", scoring_queue.sync),
-                       ("package_queue", package_queue.sync)):
+                       ("package_queue", package_queue.sync), ("same_opening", listing.reconcile)):
         try:                                            # repairs and scoring never turn a good import into a failed one
             totals[name] = step(root)
         except Exception as exc:

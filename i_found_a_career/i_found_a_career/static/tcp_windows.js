@@ -103,7 +103,8 @@ T.installZoomGuard = function (opts) {
   opts = opts || {};
   var framed = false; try { framed = window.self !== window.top; } catch (e) { framed = true; }
   if (framed && !window.name) window.name = "tcpz_" + Math.random().toString(36).slice(2, 8);   /* an embedded view is its own window for zoom purposes */
-  var KEY = T.zoomKey(window.name), z = 1, de = document.documentElement, badge = null;
+  var KEY = T.zoomKey(window.name) + (window.location && window.location.pathname === "/models" ? ":models" : ""), z = 1,   /* AI Models shares its window with Headquarters and the Universe: its zoom stays its own */
+      de = document.documentElement, badge = null;
   function show() {                                                                       /* discreet "110%" control, only when not 100%; a click resets */
     try {
       if (!badge) {

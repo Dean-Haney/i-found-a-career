@@ -81,6 +81,8 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: Inte
 .ready { text-align: center; }
 .ready h1 { margin-left: auto; margin-right: auto; }
 .ready .actions { justify-content: center; }
+.ready .ready-note { color: #fff; font-weight: 600; }
+.ready .flash.error { color: #713333; }
 .ready .ready-facts { justify-content: center; margin: 10px 0 14px; }
 .ready .ready-facts span { background: rgba(255,255,255,.14); color: #fff; font-weight: 700; }
 .applied-done { cursor: default; }

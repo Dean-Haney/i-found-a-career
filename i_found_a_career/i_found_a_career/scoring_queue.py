@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .storage import now_iso, queue_file, read_json, write_json_atomic
+from .storage import application_folder_name, now_iso, queue_file, read_json, write_json_atomic
 
 REQUEST_NAME = "scoring_request.json"
 RESULT_GLOB = "*_scoring_result*.json"
@@ -27,21 +27,47 @@ def _state(root: Path) -> dict:
     return read_json(path) if path.is_file() else {"jobs": {}, "processed": []}
 
 
+def _text_hash(root: Path, job: dict) -> str:
+    from .job_snapshot import snapshot_description
+    return hashlib.sha256(snapshot_description(root, job).encode("utf-8")).hexdigest()
+
+
+def _sent(root: Path, job: dict) -> bool:
+    if not job.get("created_at"):               # no application folder can exist for it
+        return False
+    status = root / "APPLIED" / application_folder_name(job) / "application_status.json"
+    return status.is_file() and bool(read_json(status).get("submitted"))
+
+
+def _answers_current_text(root: Path, job: dict, entry: dict, request_id: str) -> bool:
+    """An answer counts only if the task was given the posting text the record holds now."""
+    asked_about = (entry.get("texts") or {}).get(request_id)
+    if asked_about:
+        return asked_about == _text_hash(root, job)
+    from .job_snapshot import read_snapshot_metadata           # requests written before the text was recorded
+    changed = (read_snapshot_metadata(root, job["job_id"]) or {}).get("enriched_at", "")
+    return not changed or changed <= entry.get("sent_at", "")
+
+
 def _eligible(root: Path) -> list[dict]:
-    """Unscored finds that pass the geography rules and have enough posting text to judge."""
+    """Unscored finds that pass the geography rules, and any open job whose score was made from less than the posting now saved.
+    Both need enough posting text to judge."""
     from . import geo
     from .inbox import NOT_THE_SCHEDULED_TASK
-    from .job_snapshot import description_is_complete, posting_closed_reason
+    from .job_snapshot import description_is_complete, posting_closed_reason, score_is_stale
     from .local_search import job_verdict
     from .search_settings import settings_for
     settings = settings_for(root) if geo.saved(root) else None
     found = []
-    for state in ("new", "reconsider"):
+    for state in ("new", "reconsider", "saved", "apply"):
         for path in (root / "03_job_queue" / state).glob("*.json"):
             job = read_json(path)
-            if job.get("pre_application_match") or job.get("discovered_by") not in NOT_THE_SCHEDULED_TASK:
+            outdated = score_is_stale(root, job)
+            unscored = (not job.get("pre_application_match") and job.get("discovered_by") in NOT_THE_SCHEDULED_TASK
+                        and state in ("new", "reconsider"))
+            if not (unscored or outdated) or (outdated and _sent(root, job)):
                 continue
-            if settings is not None and job_verdict(job, settings)[0] != "ok":
+            if not outdated and settings is not None and job_verdict(job, settings)[0] != "ok":
                 continue
             if not description_is_complete(root, job) or posting_closed_reason(root, job):
                 continue
@@ -68,6 +94,7 @@ def check_result(root: Path, job: dict, item: dict) -> tuple[dict, str]:
 
 def import_results(root: Path, inbox: Path, state: dict) -> dict:
     from .job_packet import load_job_packet
+    from .job_snapshot import score_is_stale, snapshot_description
     from .pre_application_scoring import SCORING_RUBRIC_VERSION
     totals = {"scored": 0, "rejected": 0, "ignored": 0}
     for path in sorted(inbox.glob(RESULT_GLOB)):
@@ -86,16 +113,28 @@ def import_results(root: Path, inbox: Path, state: dict) -> dict:
                 totals["ignored"] += 1
                 continue
             job = read_json(source)
-            if job.get("pre_application_match"):
+            if _sent(root, job):                            # the application has gone: its score and history stay as they are
+                entry["status"] = "sent"
+                totals["ignored"] += 1
+                continue
+            if job.get("pre_application_match") and not score_is_stale(root, job):
                 entry["status"] = "scored"
                 totals["ignored"] += 1
+                continue
+            if not _answers_current_text(root, job, entry, data["request_id"]):
+                totals["ignored"] += 1                      # the posting changed since; the new text is asked about instead
                 continue
             match, problem = check_result(root, job, item)
             if problem:
                 entry.update(status="rejected", reason=problem, rejections=entry.get("rejections", 0) + 1)
                 totals["rejected"] += 1
                 continue
-            job.update(pre_application_match=match, pre_application_match_source="scheduled_task_queue",
+            if job.get("pre_application_match"):                # the earlier score is kept
+                job.setdefault("pre_application_match_history", []).append({
+                    "match": job["pre_application_match"], "scored_at": job.get("pre_application_scored_at", ""),
+                    "description_sha256": job.get("pre_application_description_sha256", ""), "replaced_at": now_iso()})
+            job.update(pre_application_description_sha256=hashlib.sha256(snapshot_description(root, job).encode("utf-8")).hexdigest(),
+                       pre_application_match=match, pre_application_match_source="scheduled_task_queue",
                        pre_application_scored_at=now_iso(), scoring_rubric_version=SCORING_RUBRIC_VERSION)
             write_json_atomic(source, job)
             load_job_packet(root, job)
@@ -110,8 +149,16 @@ def write_request(root: Path, inbox: Path, state: dict, now: datetime) -> int:
     from .job_snapshot import snapshot_description
     jobs = {j["job_id"]: j for j in _eligible(root)}
     cutoff = (now - timedelta(days=RESEND_DAYS)).isoformat()
-    waiting = [i for i, e in state["jobs"].items() if e["status"] == "waiting" and i in jobs and e["sent_at"] > cutoff]
-    fresh = [i for i in jobs if i not in waiting and state["jobs"].get(i, {}).get("rejections", 0) < 2][:max(0, BATCH - len(waiting))]
+    hashes = {i: _text_hash(root, j) for i, j in jobs.items()}
+
+    def changed(i: str) -> bool:
+        entry = state["jobs"].get(i, {})
+        last = (entry.get("texts") or {}).get(entry.get("request_id"))
+        return bool(last) and last != hashes[i]
+
+    waiting = [i for i, e in state["jobs"].items()
+               if e["status"] == "waiting" and i in jobs and e["sent_at"] > cutoff and not changed(i)]
+    fresh = [i for i in jobs if i not in waiting and (changed(i) or state["jobs"].get(i, {}).get("rejections", 0) < 2)][:max(0, BATCH - len(waiting))]
     ids = waiting + fresh
     target = inbox / REQUEST_NAME
     if not ids or (not fresh and target.is_file()):
@@ -134,7 +181,8 @@ def write_request(root: Path, inbox: Path, state: dict, now: datetime) -> int:
     for i in ids:
         earlier = state["jobs"].get(i, {})
         asked = earlier.get("request_ids") or ([earlier["request_id"]] if earlier.get("request_id") else [])
-        state["jobs"][i] = {**earlier, "status": "waiting", "request_id": request_id, "request_ids": (asked + [request_id])[-10:],
+        texts = {**(earlier.get("texts") or {}), request_id: hashes[i]}
+        state["jobs"][i] = {**earlier, "texts": {k: texts[k] for k in list(texts)[-10:]}, "status": "waiting", "request_id": request_id, "request_ids": (asked + [request_id])[-10:],
                             "sent_at": now.isoformat()}          # an answer to an earlier request for this job still counts
     return len(ids)
 

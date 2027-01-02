@@ -10,6 +10,8 @@ What it is NOT: complete coverage. Every required source stays in the ledger wit
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 import hashlib
 import html as html_lib
 import json
@@ -274,9 +276,15 @@ def _within_radius(text: str, t: str, settings: SearchSettings) -> tuple[str, st
     return "uncertain", f"distance unknown ({(text or '').strip()[:60] or 'blank'})"
 
 
+@lru_cache(maxsize=None)
+def _foreign_pattern(permitted: tuple) -> re.Pattern:
+    words = "|".join(re.escape(w) for w in FOREIGN if w not in permitted)
+    return re.compile(rf"(?<![a-z])(?:{words})(?![a-z])" if words else r"(?!)")
+
+
 def names_foreign(text: str, permitted: tuple = ()) -> bool:
     t = (text or "").lower().replace("new mexico", "")
-    return any(word not in permitted and re.search(rf"(?<![a-z]){re.escape(word)}(?![a-z])", t) for word in FOREIGN)
+    return bool(_foreign_pattern(tuple(permitted)).search(t))
 
 
 def classify_location(text: str, *, settings: SearchSettings, workplace: str = "", remote: bool | None = None) -> tuple[str, str]:
@@ -1417,12 +1425,13 @@ class PlaywrightBrowser:
 # ------------------------------------------------------------------------------------------------------------------------ entry points
 def after_search(run: "Run") -> dict:
     """The rest of Sync & Refresh: fill missing pay (captured text, then the posting's source), then exchange scores."""
-    from . import enrich, package_queue, scoring_queue
+    from . import enrich, listing, package_queue, scoring_queue
     done = run.state.get("state")
     run.state["state"] = "running"
     out: dict = {}
     for name, label, step in (("pay", "Checking missing pay", lambda: enrich.from_sources(run.root, run.http)),
                               ("postings", "Reading full postings", lambda: enrich.full_postings(run.root, run.http)),
+                              ("same_opening", "Combining repeats", lambda: listing.reconcile(run.root)),
                               ("scoring", "Exchanging scores", lambda: scoring_queue.sync(run.root)),
                               ("packages", "Building returned packages", lambda: package_queue.sync(run.root))):
         run.save(label)

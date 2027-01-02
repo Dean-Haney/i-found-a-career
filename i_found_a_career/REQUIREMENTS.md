@@ -58,6 +58,16 @@ Do not close a report with only “still manual”, “may be missing” or “c
 - A missing score may use the validated scoring path only when required evidence is sufficient. An existing valid score is left alone. Report checked, completed, confirmed absent, blocked and pending counts without claiming completion for unresolved records.
 
 ## Status of the ledger, 2026-12-28
+- Missing pay, scheduled 10:00 import (fixed 2027-01-01): it now asks the posting's source after importing (`inbox.py`,
+  `tests/test_import_pay.py`). Not yet seen on a live scheduled run. Verify: the next morning's jobs with published pay show it.
+- Full posting for scheduled finds (2027-01-01): import and Sync & Refresh keep the employer's full posting beside the
+  summary, and the application packet takes pay found later. Applied to saved records (6 added, 4 unreadable). Not yet seen
+  on a live scheduled run. Already-built packages cannot be rebuilt from the app.
+- Capture design (2027-01-01): for ChatGPT-found jobs the employer's posting replaces the summary everywhere, whatever its
+  length; listing pages are refused; several pay ranges are listed, not dropped; unread postings are logged in
+  `07_agent_logs/posting_checks.json` and tried three times; an unsent package can be rebuilt, the old one kept in
+  `04_applications/previous/`. Open: 126 of 174 saved ChatGPT jobs still hold a summary (already applied for, removed, blocked or unreadable);
+  they are not yet listed apart, closed, or marked stale, and scores made from summaries are not redone.
 - Missing pay: built. New jobs are read on entry (`pay.py`); Sync & Refresh fills the rest from the captured text, then from the
   posting's source (`enrich.py`). Only empty pay fields are written, with a backup and a log. Results: filled, confirmed not
   published, unclear (several figures, another currency, one location only, unlabelled), failed (retried after 1, 3 and 7 days).
@@ -79,6 +89,16 @@ The one source is `00_profile/work_preferences.json` (`target_roles`). `my_caree
 - Scoring: inside the work preferences in the Get Score prompt, and as `career_goals` in the scoring request.
 - No keyword number is a match score. Only a validated `pre_application_match` is a score.
 
+## Product standard (2027-01-01)
+Reliability is a release requirement. Before publishing, `python tools/release_check.py` must pass: a clean install, then the
+whole workflow on the real server with fictional data, then an update and restart.
+- Met and tested: a summary is never shown as the posting; removed postings are labelled (the job is not moved); pay is shown or
+  its absence explained; a score made from a summary is flagged and can be redone (old score kept); one opening saved twice is
+  one row with a warning; an updated app restarts itself when nothing is running; shortlist loads in about 1 s on 917 jobs.
+- Open: documents are not built ahead; AI writing and scoring still need a person to carry them (or the scheduled task blocks in
+  `SCORING_HANDOFF.md`, not connected); clean install not yet tried on a second computer; online edition needs its own plan.
+- Scope `BUILD_SPEC.md` draft 2, steps 1-2: approved and built 2027-01-01 (Archive/Restore, approved wording, strict minimum
+  pay off by default, one stale-score rule). Step 3, one real application checked by the owner, is open.
 
 ## Capture reliability update (2027-01-01)
 - Scheduled discovery summaries are not full employer postings, including legacy snapshots previously marked complete.
@@ -87,4 +107,6 @@ The one source is `00_profile/work_preferences.json` (`target_roles`). `my_caree
 - Preparation requests carry the description hash. Changed evidence rejects the old prompt and answer before document creation.
 - Rebuilding an unsent package archives its documents, pending requests, and answers, and closes the old scheduled request. Submitted packages remain protected.
 - The ready page warns when an unsent package used a different description.
-- Deployment remains pending until the authoritative Windows installation is reconciled, its full suite passes, and the running app is restarted and checked. The hosted service is not implemented by this update.
+- Reconciled into the authoritative Windows installation (2027-01-01). The hosted service is not implemented.
+
+- (2027-01-01) One opening is one record: repeats are combined without user action and without warnings; nothing is deleted. Outdated scores are re-requested automatically.

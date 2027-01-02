@@ -80,6 +80,8 @@ def is_building(root: Path, job: dict, folder: Path, now: float | None = None) -
 
 def job_progress(root: Path, job: dict, queue_state: str, now: float | None = None) -> dict[str, Any]:
     """badge (display), workspace_state (internal, kept for existing templates), package_missing, has_package, status."""
+    if queue_state in ("archived", "merged"):
+        return {"badge": queue_state.title(), "workspace_state": queue_state, "package_missing": [], "has_package": False, "status": {}}
     out: dict[str, Any] = {"badge": "", "workspace_state": queue_state, "package_missing": [], "has_package": False, "status": {}}
     if queue_state in _QUEUE_BADGE:
         out["badge"] = _QUEUE_BADGE[queue_state]

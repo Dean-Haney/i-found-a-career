@@ -101,7 +101,7 @@ def create_application_package(root: Path, job: dict, result: PreparationResult,
             changes.append(f"- `{role.experience_id}` from {', '.join(bullet.source_fact_ids)}: {bullet.text}")
     _write(work_folder / "resume_changes.md", "# Resume Draft Audit\n\n" + "\n".join(changes))
     _write(work_folder / "application_answers.md", f"# Application Worksheet (blank)\n\nNo portal questions were supplied for this job and NO answers were generated. "
-           f"Paste the portal's actual questions here and write {candidate_name}-approved answers from the verified profile before using any of them.")
+           f"Paste the portal's actual questions here and write {candidate_name}-approved answers from the approved profile before using any of them.")
     contact_lines = ["# Public Follow-up Contacts", ""]
     contacts = packet.get("contacts", [])
     if contacts:

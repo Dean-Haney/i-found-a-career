@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import pay
+from . import listing, pay
 from .storage import QUEUE_STATES, now_iso, queue_file, read_json, write_json_atomic
 
 CHECKS = Path("07_agent_logs") / "pay_checks.json"
@@ -107,6 +107,22 @@ def _stated(compensation: str, text: str) -> dict:
     return {**_answer(result), "text": text}      # the posting's own wording, for full_postings
 
 
+def _on_the_board(board: str, last: str, http, refused: Exception) -> str:
+    """Workday refuses (403) both a removed posting and a stale link. Its own board search tells them apart: the current path
+    for this requisition number, or "no longer on the board"."""
+    number = last.rsplit("_", 1)[-1] if "_" in last else ""
+    if not re.search(r"\d{3}", number):
+        raise refused
+    base = re.sub(r"(?<=\d)-\d$", "", number).lower()              # "REQ006810-1" is requisition REQ006810
+    found = json.loads(http.request("POST", f"{board}/jobs", json_body={"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": base}))
+    for posting in found.get("jobPostings", []):
+        path = str(posting.get("externalPath", ""))
+        listed = {str(x).lower() for x in posting.get("bulletFields") or []}
+        if listed & {base, number.lower()} or path.lower().endswith(("_" + base, "_" + number.lower())):
+            return path.lstrip("/")
+    raise ValueError("the posting is no longer on the board")
+
+
 def ask_source(url: str, http) -> dict:
     """What the posting's own source states. Raises when it could not be read (that is not the same as 'not published')."""
     from .fetcher import extract_compensation, job_posting_jsonld
@@ -141,7 +157,14 @@ def ask_source(url: str, http) -> dict:
         return _stated((job.get("compensation") or {}).get("compensationTierSummary", ""), job.get("descriptionPlain", ""))
     if host.endswith(".myworkdayjobs.com") and "job" in segs:
         i = segs.index("job")
-        info = http.get_json(f"https://{host}/wday/cxs/{host.split('.')[0]}/{segs[i - 1]}/{'/'.join(segs[i:])}").get("jobPostingInfo") or {}
+        board = f"https://{host}/wday/cxs/{host.split('.')[0]}/{segs[i - 1]}"
+        try:
+            data = http.get_json(f"{board}/{'/'.join(segs[i:])}")
+        except Exception as exc:
+            if not re.search(r"HTTP (403|404)", str(exc)):
+                raise
+            data = http.get_json(f"{board}/{_on_the_board(board, segs[-1], http, exc)}")
+        info = data.get("jobPostingInfo") or {}
         text = html_to_text(info.get("jobDescription", ""))
         if len(text) < 500:
             raise ValueError("the source returned no posting text")
@@ -169,8 +192,10 @@ def _employer_text(url: str, title: str, http) -> tuple[str, str]:
         answer = ask_source(url, http)
         if len(answer.get("text", "")) >= 500:
             return answer["text"].strip(), _fields(answer)["compensation"]
-    except Exception:
-        pass
+    except Exception as exc:
+        # LinkedIn and Indeed answer "not found" to automated readers too, so from them it proves nothing
+        if listing.GONE.search(str(exc)) and not re.search(r"(^|\.)(linkedin|indeed)\.com$", urlsplit(url).netloc.lower()):
+            raise                               # removed by the employer: say so, do not read whatever page replaced it
     text = fetcher.read_description(None, url).strip()
     name = re.sub(r"\s*[(\[].*?[)\]]", "", title).strip().lower()
     if not 500 <= len(text) <= PAGE_TEXT_LIMIT or name not in text.lower():
@@ -200,7 +225,7 @@ def full_postings(root: Path, http, *, limit: int = 60, only: str = "") -> dict:
     root = Path(root)
     log = read_json(root / POSTINGS) if (root / POSTINGS).is_file() else {}
     jobs = [job for job in _records(root)
-            if job.get("status") in ("new", "apply", "reconsider") and str(job.get("source_url", "")).startswith("http")
+            if job.get("status") in (("new", "apply", "reconsider", "saved") if only else ("new", "apply", "reconsider")) and str(job.get("source_url", "")).startswith("http")
             and (not only or job["job_id"] == only)]
     counts, asked, writer = {"added": 0, "failed": 0}, 0, _Writer(root)
     sent = _already_sent(root)
@@ -224,7 +249,7 @@ def full_postings(root: Path, http, *, limit: int = 60, only: str = "") -> dict:
             counts["added"] += 1
         except Exception as exc:
             log[job["job_id"]] = {"attempts": entry.get("attempts", 0) + 1, "url": job["source_url"],
-                                  "reason": f"{type(exc).__name__}: {str(exc)[:160]}", "checked_at": now_iso()}
+                                  "reason": f"{type(exc).__name__}: {str(exc)[:300]}", "checked_at": now_iso()}
             counts["failed"] += 1
     if asked:
         write_json_atomic(root / POSTINGS, log)

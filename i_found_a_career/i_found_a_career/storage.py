@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 
-QUEUE_STATES = {"new", "saved", "passed", "reconsider", "never", "apply", "expired", "closed"}
+QUEUE_STATES = {"new", "saved", "passed", "reconsider", "never", "apply", "expired", "closed", "archived", "merged"}
 
 
 def slug(value: str, limit: int = 60) -> str:

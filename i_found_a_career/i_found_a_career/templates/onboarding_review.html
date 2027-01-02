@@ -10,7 +10,7 @@
 <section class="panel review-summary">
   <h2>{{ state.identity.name }}</h2><p>{{ state.identity.location }} · {{ state.identity.email }} · {{ state.identity.phone }}</p>
   <h3>Target work</h3><ul>{% for item in state.preferences.target_roles %}<li>{{ item }}</li>{% endfor %}</ul>
-  <h3>Verified roles</h3>{% for role in state.experience %}<article class="review-role"><strong>{{ role.title }} — {{ role.employer }}</strong><span>{{ role.dates }}</span><ul>{% for fact in role.facts %}<li>{{ fact.text }}</li>{% endfor %}</ul></article>{% endfor %}
+  <h3>Roles you are approving</h3>{% for role in state.experience %}<article class="review-role"><strong>{{ role.title }} — {{ role.employer }}</strong><span>{{ role.dates }}</span><ul>{% for fact in role.facts %}<li>{{ fact.text }}</li>{% endfor %}</ul></article>{% endfor %}
   {% if state.skills %}<h3>Skills</h3><p>{{ state.skills|join(' · ') }}</p>{% endif %}
   <h3>How applications get written</h3>
   <p><strong>Copy and paste (works now, no extra cost):</strong> the app writes a prompt, you paste it into an AI assistant you already use (for example ChatGPT, Claude, Gemini or Grok), then paste the answer back. If one reaches its usage limit, the same prompt works in another. No particular subscription is required.</p>

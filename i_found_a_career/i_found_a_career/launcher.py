@@ -10,7 +10,7 @@ A fixed port keeps the app's origin, cookies and iframe URL stable and lets the 
 Host/Origin against an exact value; the one downside (another program already using the port)
 is detected by the identity check and refused, never worked around.
 
-The launcher never kills anything. Loopback only (127.0.0.1).
+The launcher never kills anything; it only asks its own outdated server to close itself. Loopback only (127.0.0.1).
 """
 from __future__ import annotations
 
@@ -34,6 +34,33 @@ APP_NAME = "i_found_a_career"
 
 def root_id(root: Path) -> str:
     return hashlib.sha256(str(Path(root).resolve()).lower().encode("utf-8")).hexdigest()[:16]
+
+
+def code_version() -> str:
+    """A short fingerprint of the installed app's code, so a server still running older code can be told apart."""
+    package, digest = Path(__file__).resolve().parent, hashlib.sha256()
+    for path in sorted(package.rglob("*")):
+        if path.suffix in (".py", ".html", ".css", ".js") and "__pycache__" not in path.parts:
+            digest.update(path.name.encode("utf-8") + path.read_bytes())
+    return digest.hexdigest()[:16]
+
+
+def _ask_to_stop(port: int) -> bool:
+    """Ask our own older server to close. It refuses while it is busy; nothing is ever force-stopped."""
+    request = urllib.request.Request(f"http://{HOST}:{port}/_shutdown", data=b"", method="POST",
+                                     headers={"Origin": f"http://{HOST}:{port}"})
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            if response.status != 200:
+                return False
+    except (urllib.error.URLError, OSError, ValueError, TimeoutError):
+        return False
+    until = time.monotonic() + 10
+    while time.monotonic() < until:
+        if not _port_listening(port):
+            return True
+        time.sleep(0.2)
+    return False
 
 
 def _lock(handle, deadline: float) -> bool:
@@ -126,9 +153,14 @@ def ensure(root: Path, port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIMEOU
         return 1, {"ok": False, "status": "failed", "detail": "Another start is in progress and did not finish in time.", "log": str(log_path)}
     try:
         identity = probe_identity(port)
-        if _matches(identity, root):
-            return 0, {"ok": True, "status": "already_running", "url": url, "pid": identity.get("pid"), "port": port}
-        if identity is not None or _port_listening(port):
+        outdated = _matches(identity, root) and identity.get("code") != code_version()
+        if _matches(identity, root) and not (outdated and identity.get("code") and _ask_to_stop(port)):
+            result = {"ok": True, "status": "already_running", "url": url, "pid": identity.get("pid"), "port": port}
+            if outdated:
+                result.update(restart_needed=True, detail="The app is still running an older version. Run Stop-I-Found-A-Career.cmd, "
+                                                          "then Start-I-Found-A-Career.cmd.")
+            return 0, result
+        if not _matches(identity, root) and (identity is not None or _port_listening(port)):
             result = {"ok": False, "status": "foreign_port", "port": port,
                       "detail": f"Port {port} is held by a program that is not I Found a Career for this folder. Nothing was started or stopped."}
             result.update({f"owner_{k}": v for k, v in port_owner(port).items()})
