@@ -22,7 +22,17 @@ if (-not (Test-Path -LiteralPath $DriveInboxPath -PathType Container)) { Write-W
 # Only dated morning/evening shortlist JSON handoffs are imported. Google Drive for desktop may add " (1)" to a same-name upload.
 $HandoffPattern = '^\d{4}-\d{2}-\d{2}_(morning|evening)_shortlist( \(\d+\))?\.json$'
 
-function Hash([string]$p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash }
+function Hash([string]$p) {
+    $Algorithm = [System.Security.Cryptography.SHA256]::Create()
+    $Stream = $null
+    try {
+        $Stream = [System.IO.File]::OpenRead($p)
+        return [System.BitConverter]::ToString($Algorithm.ComputeHash($Stream)).Replace('-', '')
+    } finally {
+        if ($null -ne $Stream) { $Stream.Dispose() }
+        $Algorithm.Dispose()
+    }
+}
 function HashHandled([string]$h) {
     foreach ($d in @($Incoming,$Processed,$Rejected)) { foreach ($f in Get-ChildItem -LiteralPath $d -Filter '*.json' -File -ErrorAction SilentlyContinue) { try { if ((Hash $f.FullName) -eq $h) { return $true } } catch {} } }
     return $false
