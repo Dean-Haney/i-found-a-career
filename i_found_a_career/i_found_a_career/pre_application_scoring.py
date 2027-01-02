@@ -9,6 +9,7 @@ Scoring never prepares an application.
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 from pathlib import Path
 
@@ -53,7 +54,8 @@ def reviewed_examples(root: Path) -> list[str]:
 
 def scoring_prompt(root: Path, job: dict) -> str:
     from .job_snapshot import description_is_complete, ensure_legacy_snapshot, snapshot_description
-    if not scoring_required(job):
+    from .job_snapshot import score_is_stale
+    if not scoring_required(job) and not score_is_stale(root, job):
         raise ValueError("This job already has a pre-application score. It is preserved, not rescored.")
     from .job_snapshot import posting_closed_reason
     if closed := posting_closed_reason(root, job):
@@ -95,8 +97,11 @@ def save_pre_application_match(root: Path, job_id: str, raw: str) -> dict:
     if not source:
         raise ValueError("Job not found.")
     job = read_json(source)
-    if not scoring_required(job):
+    from .job_snapshot import description_is_complete, score_is_stale, snapshot_description
+    if not scoring_required(job) and not score_is_stale(root, job):
         raise ValueError("This job already has a pre-application score. It is preserved, not rescored.")
+    if not description_is_complete(root, job):
+        raise ValueError("Add the full job description before scoring.")
     from .job_snapshot import posting_closed_reason
     if closed := posting_closed_reason(root, job):
         raise ValueError(f"POST CLOSED - scoring is blocked. {closed}")
@@ -115,7 +120,13 @@ def save_pre_application_match(root: Path, job_id: str, raw: str) -> dict:
     expected = expected_recommendation(match["score"])
     if match["recommendation"] != expected:
         raise ValueError(f"Score {match['score']} requires {expected}, not {match['recommendation']} (Scoring Rubric {SCORING_RUBRIC_VERSION} thresholds).")
+    if job.get("pre_application_match"):
+        job.setdefault("pre_application_match_history", []).append({
+            "match": job["pre_application_match"], "scored_at": job.get("pre_application_scored_at", ""),
+            "description_sha256": job.get("pre_application_description_sha256", ""), "replaced_at": now_iso(),
+        })
     job["pre_application_match"] = match
+    job["pre_application_description_sha256"] = hashlib.sha256(snapshot_description(root, job).encode("utf-8")).hexdigest()
     job["pre_application_match_source"] = "manual_gpt_scoring"
     job["pre_application_scored_at"] = now_iso()
     job["scoring_rubric_version"] = SCORING_RUBRIC_VERSION

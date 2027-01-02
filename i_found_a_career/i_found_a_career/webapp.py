@@ -14,12 +14,12 @@ from urllib.parse import urlparse
 from flask import Flask, abort, flash, g, redirect, render_template, request, send_from_directory, url_for
 
 from .cli import initialize
-from . import career_folder, enrich, geo, package_queue, pay, scoring_queue, sections
+from . import career_folder, enrich, geo, listing, package_queue, pay, scoring_queue, sections
 from .inbox import NOT_THE_SCHEDULED_TASK
 from .local_search import job_verdict
 from .progress import ACTIVE_BADGES, job_progress, package_missing
 from .onboarding import STEPS, build_experience, finish, lines, load_state, save_state, store_resume, suggest_profile
-from .search_settings import settings_for
+from .search_settings import settings_for, target_hourly
 from .storage import QUEUE_STATES, application_folder_name, make_job_id, now_iso, pacific_date, queue_file, read_json, write_json_atomic
 
 
@@ -202,6 +202,7 @@ def create_app(root: Path) -> Flask:
     initialize(root)
     from .auto_builder import reconcile_runs
     reconcile_runs(root)    # a crash or restart must never leave a job stuck in Building
+    listing.reconcile(root)     # one opening, one record
 
     def profile_ready() -> bool:
         profile_path = root / "00_profile" / "verified_experience.json"
@@ -242,17 +243,31 @@ def create_app(root: Path) -> Flask:
                     return "Forbidden: cross-site request.", 403
         return None
 
+    from .launcher import code_version
+    running_code = code_version()          # the code this process loaded, not whatever is on disk later
+
     @app.get("/_identity")
     def identity():
         import hashlib
         root_id = hashlib.sha256(str(root.resolve()).lower().encode("utf-8")).hexdigest()[:16]
-        return {"app": "i_found_a_career", "protocol": 1, "root_id": root_id, "pid": os.getpid()}
+        return {"app": "i_found_a_career", "protocol": 1, "root_id": root_id, "pid": os.getpid(), "code": running_code}
+
+    @app.post("/_shutdown")
+    def shutdown():
+        """The launcher asks an outdated server to close so the installed version can start. Refused while work is running."""
+        from .auto_builder import any_live_run
+        from .local_search import read_status
+        if any_live_run(root) or read_status(root).get("active"):
+            return {"ok": False, "detail": "Busy: a search or a package build is running."}, 409
+        if app.config.get("LOCAL_SEARCH"):          # only the real server process ever exits
+            threading.Timer(0.5, os._exit, args=(0,)).start()
+        return {"ok": True}
 
     @app.before_request
     def first_run_gate():
         if app.config.get("BYPASS_ONBOARDING"):
             return None
-        allowed = {"onboarding", "onboarding_step", "static", "identity"}
+        allowed = {"onboarding", "onboarding_step", "static", "identity", "shutdown"}
         if request.endpoint not in allowed and not profile_ready():
             return redirect(url_for("onboarding"))
 
@@ -404,6 +419,8 @@ def create_app(root: Path) -> Flask:
         jobs = sorted(jobs, key=lambda job: (job.get("found_event_at", ""), job.get("job_id", "")), reverse=True)
         confirmed, review = [], []
         for job in jobs:
+            if under_floor(job):
+                continue
             verdict, reason = area_verdict(job)
             if verdict == "ok" or job["badge"] not in ("New", "Viewed", "Reconsider"):
                 confirmed.append(job)
@@ -430,7 +447,25 @@ def create_app(root: Path) -> Flask:
 
     def area_verdict(job: dict) -> tuple[str, str]:
         settings = area_settings()
-        return ("ok", "") if settings is None else job_verdict(job, settings)
+        if settings is None:
+            return "ok", ""
+        seen = g.setdefault("verdicts", {})          # a page asks twice (list and counts); a record does not change within one request
+        if job["job_id"] not in seen:
+            seen[job["job_id"]] = job_verdict(job, settings)
+        return seen[job["job_id"]]
+
+    def pay_floor() -> float | None:
+        """The yearly minimum, only when the person switched "strict minimum" on."""
+        if not hasattr(g, "_pay_floor"):
+            path = root / "00_profile" / "work_preferences.json"
+            preferences = read_json(path) if path.is_file() else {}
+            hourly = target_hourly({"minimum_pay": preferences.get("minimum_pay")}) if preferences.get("strict_minimum_pay") else None
+            g._pay_floor = hourly * 2080 if hourly else None
+        return g._pay_floor
+
+    def under_floor(job: dict) -> bool:
+        return (pay_floor() is not None and job["badge"] in ("New", "Viewed", "Reconsider")     # started and saved work always shows
+                and pay.below_minimum(job.get("compensation"), pay_floor()))
 
     @app.context_processor
     def repair_status():
@@ -479,7 +514,29 @@ def create_app(root: Path) -> Flask:
             grouped = jobs_by_state()
             hidden = sum(1 for s in ("new", "reconsider") for job in grouped[s] if area_verdict(job)[0] == "out")
             notes = area_settings().coverage_notes
-        return render_template("settings.html", hidden=hidden, notes=notes, **form), status
+        path = root / "00_profile" / "work_preferences.json"
+        preferences = read_json(path) if path.is_file() else {}
+        below = 0
+        if pay_floor() is not None:
+            grouped = jobs_by_state()
+            below = sum(1 for s in ("new", "reconsider") for job in grouped[s] if under_floor(job))
+        return render_template("settings.html", hidden=hidden, notes=notes, below=below, minimum_pay=preferences.get("minimum_pay", ""),
+                               strict=bool(preferences.get("strict_minimum_pay")), **form), status
+
+    @app.post("/settings/pay")
+    def pay_settings():
+        minimum = request.form.get("minimum_pay", "").strip()
+        strict = request.form.get("strict_minimum_pay") == "yes"
+        if strict and not target_hourly({"minimum_pay": minimum}):
+            flash("Enter a minimum, such as $70,000 a year or $34/hour, to use a strict minimum.", "error")
+            return redirect(url_for("settings_page"))
+        path = root / "00_profile" / "work_preferences.json"
+        preferences = read_json(path) if path.is_file() else {}
+        write_json_atomic(root / "00_profile" / "versions" / f"work_preferences.before_pay_{re.sub(r'[^0-9]', '', now_iso())[:20]}.json", preferences)
+        preferences.update(minimum_pay=minimum, strict_minimum_pay=strict)
+        write_json_atomic(path, preferences)
+        flash("Saved.", "success")
+        return redirect(url_for("settings_page"))
 
     def canonical_counts(grouped: dict[str, list[dict]]) -> dict[str, int]:
         """The ONE definition of the dashboard counts. The dashboard, /api/summary and the Universe's Career Services page all use it."""
@@ -566,7 +623,7 @@ def create_app(root: Path) -> Flask:
         profile = read_json(profile_path) if profile_path.exists() else {"identity": {"name": "Friend"}}
         first_name = profile.get("identity", {}).get("name", "Friend").split()[0]
         return render_template("dashboard.html", grouped=grouped, prepared=prepared, active=active, counts=counts, packages_complete=packages_complete,
-                               first_name=first_name)
+                               first_name=first_name, archived=grouped["archived"])
 
     @app.get("/api/local-search/status")
     def api_local_search():
@@ -614,7 +671,12 @@ def create_app(root: Path) -> Flask:
             grouped = jobs_by_state()
             jobs, review = shortlisted(grouped) if name == "shortlist" else (grouped["saved"], [])
             context["unscored_jobs"] = [job for job in jobs if name == "shortlist" and is_unscored_find(job)]
-            context["groups"] = sections.by_date([job for job in jobs if job not in context["unscored_jobs"]])
+            listings = listing.Listings(root)
+            for job in jobs:
+                job["listing"] = listings.of(job)
+            rest = [job for job in jobs if job not in context["unscored_jobs"]]
+            context["unscored_jobs"] = listing.collapse(context["unscored_jobs"])
+            context["groups"] = sections.by_date(listing.collapse(rest))
             context["review_jobs"] = review
             career_folder.write(root)
             context["waiting_ids"] = scoring_queue.waiting_ids(root)
@@ -963,12 +1025,16 @@ def create_app(root: Path) -> Flask:
             flash("Job not found.", "error")
             return redirect(url_for("dashboard"))
         job = read_json(source)
+        if source.parent.name == "merged" and job.get("merged_into"):
+            return redirect(url_for("review_job", job_id=job["merged_into"]))
         if not job.get("viewed_at") and source.parent.name in {"new", "reconsider", "apply", "saved"}:
             job["viewed_at"] = now_iso()    # New -> Viewed, once; nothing else about the job changes
             write_json_atomic(source, job)
         from .job_snapshot import description_is_complete, ensure_legacy_snapshot, read_snapshot_metadata, snapshot_description
         ensure_legacy_snapshot(root, job)
         job["description"] = snapshot_description(root, job)
+        from .job_snapshot import score_is_stale
+        job["score_stale"] = score_is_stale(root, job)
         progress = job_progress(root, job, source.parent.name)
         job["badge"] = progress["badge"]
         job["has_package"] = progress["has_package"]
@@ -978,34 +1044,43 @@ def create_app(root: Path) -> Flask:
         job["availability_view"] = evaluate_availability(job.get("availability"))
         from .job_snapshot import posting_closed_reason
         closed_reason = "" if job["workspace_state"] in {"ready", "applied"} else posting_closed_reason(root, job)
-        return render_template("review.html", job=job,
+        can_fetch = (bool(app.config.get("LOCAL_SEARCH")) and str(job.get("discovered_by", "")).startswith("chatgpt") and str(job.get("source_url", "")).startswith("http"))
+        return render_template("review.html", can_fetch=can_fetch, job=job, listing=listing.Listings(root).of(job),
                                snapshot=read_snapshot_metadata(root, job_id),
                                description_complete=description_is_complete(root, job),
                                closed_reason=closed_reason)
 
-    @app.post("/jobs/<job_id>/delete")
-    def delete_job(job_id: str):
-        source=queue_file(root,job_id)
-        if not source:
-            flash("Job not found.","error")
+    @app.post("/jobs/<job_id>/archive")
+    def archive_job(job_id: str):
+        """Take a job off every list. Nothing is removed; restore puts it back where it was."""
+        source = queue_file(root, job_id)
+        if not source or source.parent.name == "archived":
+            flash("Job not found.", "error")
             return redirect(url_for("dashboard"))
-        if request.form.get("confirm_delete")!="DELETE":
-            flash("Delete cancelled.","error")
-            return redirect(url_for("review_job",job_id=job_id))
-        job=read_json(source)
-        effective_state = str(job.get("workspace_state") or job.get("status") or "").lower()
-        if effective_state == "applied" or str(job.get("status") or "").lower() == "applied" or job.get("applied_at"):
-            flash("Applied jobs are retained for application history. Use workflow status instead of DELETE.","error")
-            return redirect(url_for("review_job",job_id=job_id))
-        source.unlink(missing_ok=True)
-        records=root/"03_job_queue"/"records"/job_id
-        if records.exists(): shutil.rmtree(records)
-        for base in (root/"10_agent_tasks"/"preparation_requests",root/"10_agent_tasks"/"preparation_results"):
-            if base.exists():
-                for candidate in base.glob(f"{job_id}*"):
-                    if candidate.is_file(): candidate.unlink()
-        flash("Job deleted.","success")
-        return redirect(url_for("dashboard"))
+        job = read_json(source)
+        if job_progress(root, job, source.parent.name)["workspace_state"] == "applied":
+            flash("Applied jobs stay in your application history and are not archived.", "error")
+            return redirect(url_for("review_job", job_id=job_id))
+        job.update(archived_from=source.parent.name, archived_status=job.get("status", ""), archived_at=now_iso(), status="archived")
+        write_json_atomic(root / "03_job_queue" / "archived" / source.name, job)
+        source.unlink()
+        flash(f"Archived: {job.get('title', '')}. Restore it from the Overview page.", "success")
+        return redirect(url_for("overview"))
+
+    @app.post("/jobs/<job_id>/restore")
+    def restore_job(job_id: str):
+        source = queue_file(root, job_id)
+        if not source or source.parent.name != "archived":
+            flash("That job is not archived.", "error")
+            return redirect(url_for("overview"))
+        job = read_json(source)
+        state = job.pop("archived_from", "new")
+        job["status"] = job.pop("archived_status", "") or state
+        job.pop("archived_at", None)
+        write_json_atomic(root / "03_job_queue" / (state if state in QUEUE_STATES else "new") / source.name, job)
+        source.unlink()
+        flash(f"Restored: {job.get('title', '')}.", "success")
+        return redirect(url_for("review_job", job_id=job_id))
 
     @app.post("/jobs/<job_id>/description")
     def enrich_description(job_id: str):
@@ -1059,8 +1134,16 @@ def create_app(root: Path) -> Flask:
             if closed := posting_closed_reason(root, job):
                 flash(f"POST CLOSED - application preparation is blocked. {closed}", "error")
                 return redirect(url_for("review_job", job_id=job_id))
+            if not description_is_complete(root, job) and app.config.get("LOCAL_SEARCH"):
+                try:                                    # fetch the employer's posting and pay now; pasting is the fallback
+                    from .local_search import Http
+                    enrich.full_postings(root, Http(), only=job_id)
+                    job = read_json(source)
+                except Exception:
+                    pass
             if not description_is_complete(root, job):
-                flash("Add the full job description before choosing Apply.", "error")
+                reason = listing.Listings(root).of(job)["reason"]
+                flash(f"Add the full job description before choosing Apply. {reason}".strip(), "error")
                 return redirect(url_for("review_job", job_id=job_id))
         if not (choice == "apply" and job.get("status") == "apply" and job.get("decision_at")):
             job["decision_at"] = now_iso()    # the package folder name is built from this; never change it for a job already in preparation
@@ -1107,18 +1190,27 @@ def create_app(root: Path) -> Flask:
         if not source:
             flash("Job not found.", "error")
             return redirect(url_for("dashboard"))
+        if app.config.get("LOCAL_SEARCH"):          # the real server only: get this employer's posting before building from it
+            try:
+                from .local_search import Http
+                enrich.full_postings(root, Http(), only=job_id)
+            except Exception:
+                pass                                    # the page then says it has only the summary
         job = read_json(source)
         from .job_packet import load_job_packet
         packet = load_job_packet(root, job)
-        from .job_snapshot import description_is_complete
+        from .job_snapshot import description_is_complete, read_snapshot_metadata
+        metadata = read_snapshot_metadata(root, job_id) or {}
+        summary_only = str(job.get("discovered_by", "")).startswith("chatgpt") and not metadata.get("enriched_at")
         description_complete = description_is_complete(root, job)
+        summary_only = not description_complete
         if request.method == "GET":
             folder = root / "APPLIED" / application_folder_name(job)
             if package_queue.status_of(root, job_id).get("status") == "waiting":
                 package_queue.sync(root)
             if (folder / "preparation_result.json").exists():
                 return redirect(url_for("application_ready", job_id=job_id))
-            return render_template("prepare.html", job=job, packet=packet,
+            return render_template("prepare.html", job=job, packet=packet, summary_only=summary_only,
                                    description_complete=description_complete, auto_mode=_auto_mode(),
                                    inbox_ready=package_queue.inbox_ready(root), sent=package_queue.status_of(root, job_id))
         try:
@@ -1287,6 +1379,34 @@ def create_app(root: Path) -> Flask:
             return render_template("gpt_handoff.html", job=read_json(source),
                                    prompt=preparation_prompt(root, job_id)), 400
 
+    @app.post("/jobs/<job_id>/rebuild")
+    def rebuild_package(job_id: str):
+        """Set an unsent package aside (kept, never deleted) so it can be built again from the current posting."""
+        source = queue_file(root, job_id)
+        if not source:
+            return redirect(url_for("dashboard"))
+        folder = root / "APPLIED" / application_folder_name(read_json(source))
+        status_file = folder / "application_status.json"
+        if status_file.exists() and read_json(status_file).get("submitted"):
+            flash("This application is recorded as applied, so its documents stay as they were sent.", "error")
+            return redirect(url_for("application_ready", job_id=job_id))
+        if folder.exists():
+            kept = root / "04_applications" / "previous" / f"{folder.name}_{now_iso().replace(':', '-')}"
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            folder.rename(kept)
+            flash(f"The old documents are kept in {kept}.", "success")
+        else:
+            kept = root / "04_applications" / "previous" / f"{folder.name}_{now_iso().replace(':', '-')}"
+        package_queue.cancel(root, job_id)
+        for relative in (f"preparation_requests/{job_id}.json", f"preparation_requests/{job_id}.prompt.txt",
+                         f"preparation_results/{job_id}.json"):
+            pending = root / "10_agent_tasks" / relative
+            if pending.exists():
+                archived = kept / "agent_tasks" / relative
+                archived.parent.mkdir(parents=True, exist_ok=True)
+                pending.rename(archived)
+        return redirect(url_for("prepare_options", job_id=job_id))
+
     @app.get("/jobs/<job_id>/ready")
     def application_ready(job_id: str):
         source = queue_file(root, job_id)
@@ -1305,6 +1425,12 @@ def create_app(root: Path) -> Flask:
         files = sorted(p.name for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {".docx", ".pdf", ".md", ".txt"})
         status_path = folder / "application_status.json"
         application_status = read_json(status_path) if status_path.exists() else {}
+        metadata_path = folder / "job_metadata.json"
+        job["package_stale"] = False
+        if metadata_path.exists() and not application_status.get("submitted"):
+            from .job_snapshot import snapshot_description
+            job["package_stale"] = (read_json(metadata_path).get("description", "").strip()
+                                    != snapshot_description(root, job).strip())
         return render_template("ready.html", job=job, folder=folder, result=read_json(result_path), files=files,
                                application_status=application_status)
 

@@ -1,0 +1,37 @@
+name: Windows application checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: i_found_a_career
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install application and test dependencies
+        run: python -m pip install -r requirements.txt pytest pytest-subtests
+      - name: Install generic defaults
+        run: python -m i_found_a_career.cli --root . install-defaults
+      - name: Set the test runner's Pacific timezone
+        run: tzutil /s "Pacific Standard Time"
+      - name: Run project tests
+        run: python -m pytest -q --junitxml=test-results.xml
+      - name: Keep test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-results
+          path: i_found_a_career/test-results.xml

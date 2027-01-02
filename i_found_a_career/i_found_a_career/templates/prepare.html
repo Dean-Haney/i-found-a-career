@@ -2,6 +2,7 @@
 {% block content %}
 <section class="panel prepare-card">
   <p class="eyebrow">YOU CHOSE APPLY</p><h1>Prepare {{ job.title }}</h1><h2>{{ job.company }}</h2>
+  {% if summary_only %}<p class="inline-warning"><strong>Summary only.</strong> The employer's full posting could not be read, so documents cannot be built yet. Paste the full posting on the job page first.</p>{% endif %}
   <h3>Package includes</h3>
   <div class="checklist package-list">
     <span>✓ Targeted resume</span><span>✓ Cover letter</span><span>✓ Match analysis</span>
@@ -15,7 +16,7 @@
   {% if sent.status == 'waiting' %}<p class="inline-warning">Sent {{ sent.sent_at[:10] }}. Waiting for your AI search to answer. Reload this page to check. To get it now, tell ChatGPT: <strong>Run the package job from the morning task now.</strong></p>
   {% elif sent.status == 'rejected' %}<p class="inline-warning">The answer was not used: {{ sent.reason }} You can send it again.</p>{% endif %}
   <form method="post" action="{{ url_for('send_package', job_id=job.job_id) }}" onsubmit="document.getElementById('send-button').disabled=true;">
-    <p class="muted">This puts your verified profile and this job in your Google Drive inbox for ChatGPT to write the package.</p>
+    <p class="muted">This puts your approved profile and this job in your Google Drive inbox for ChatGPT to write the package.</p>
     <div class="actions"><button id="send-button" class="button primary" {% if not description_complete %}disabled{% endif %}>{{ 'Send again' if sent.status else 'Have ChatGPT write it' }}</button></div>
   </form>
   {% endif %}

@@ -12,4 +12,14 @@
   {% if hidden %}<p class="note">{{ hidden }} new jobs are outside this area. They are not listed, and nothing is deleted.</p>{% endif %}
   {% if notes %}<h3>What a search covers</h3><ul>{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
 </section>
+<section class="panel">
+  <h2>Pay</h2>
+  <form method="post" action="{{ url_for('pay_settings') }}">
+    <label>Minimum pay<input name="minimum_pay" value="{{ minimum_pay }}" placeholder="$34/hour or $70,000 a year"></label>
+    <label><input type="checkbox" name="strict_minimum_pay" value="yes" {% if strict %}checked{% endif %}> Strict minimum: hide new jobs whose stated pay never reaches it</label>
+    <p class="note">Off: pay only affects ranking. A range that reaches your minimum stays, and so does a job with unknown pay. Saved and applied jobs always show.</p>
+    <button class="button primary" type="submit">Save pay</button>
+  </form>
+  {% if below %}<p class="note">{{ below }} new jobs are hidden below your minimum. Nothing is deleted.</p>{% endif %}
+</section>
 {% endblock %}

@@ -50,6 +50,7 @@ def read_pay(text: str) -> dict:
            "overtime": _sentence(text, r"overtime[- ]eligible|eligible for overtime|\bnon[- ]exempt\b")}
     found: dict = {}
     foreign, one_place, listed_until, unlabelled = False, False, -1000, False
+    bare: list = []                 # ranges shown without a pay word: listed as written, never counted as confirmed pay
     for m in _MONEY.finditer(text):
         before, after = text[max(0, m.start() - 90):m.start()], text[m.end():m.end() + 45]
         if re.match(r"\s*(?:million|billion|bn\b|[MB]\b)", after):
@@ -67,7 +68,9 @@ def read_pay(text: str) -> dict:
             continue
         in_a_list = high is not None and low >= 15000 and m.start() - listed_until < 200      # the next band in a list of places
         if word < 0 and not unit and not in_a_list:
-            unlabelled = unlabelled or (other < 0 and high is not None and low >= 15000)
+            if other < 0 and high is not None and low >= 15000:
+                unlabelled = True
+                bare.append(f"{_money(low)}-{_money(high)}")
             continue
         if m.group("cur") or FOREIGN_AFTER.match(after):
             foreign = True
@@ -102,7 +105,37 @@ def read_pay(text: str) -> dict:
         out.update(status="ambiguous", reason="a figure range is shown without saying that it is pay")
     elif foreign:
         out.update(status="ambiguous", reason="pay is stated in another currency")
+    if out["status"] == "ambiguous":
+        shown = [f"{_money(low)}-{_money(high)}" if high is not None and high != low else _money(low) for low, high in found]
+        shown = list(dict.fromkeys(shown or bare))
+        out["listed"] = ("Listed in posting (check which applies): " + "; ".join(shown[:4])
+                         + (f"; {len(shown) - 4} more" if len(shown) > 4 else "")) if shown else ""
     return out
+
+
+_PERIODS = ((r"hour|/\s?hr\b", 2080), (r"week|/\s?wk\b", 52), (r"month|/\s?mo\b", 12), (r"year|annual|/\s?yr\b", 1))
+
+
+def _yearly_top(segment: str) -> float | None:
+    """The most one stated pay offers, per year. None when that cannot be told."""
+    text = segment.lower()
+    if re.search(r"[€£]|\b(cad|eur|gbp|aud|inr)\b|\+|\b(from|starting|minimum|at least|more)\b|doe", text):
+        return None
+    found = re.findall(r"\$\s?(\d[\d,]*(?:\.\d+)?)\s*(k\b)?(?:\s*(?:-|–|—|to)\s*\$?\s?(\d[\d,]*(?:\.\d+)?)\s*(k\b)?)?", text)
+    amounts = [float(n.replace(",", "")) * (1000 if k else 1) for low, lk, high, hk in found for n, k in ((low, lk), (high, hk)) if n]
+    if not amounts:
+        return None
+    top = max(amounts)
+    factor = next((f for pattern, f in _PERIODS if re.search(pattern, text)), 1 if top >= 10000 else None)
+    return top * factor if factor else None
+
+
+def below_minimum(compensation: str, yearly_minimum: float) -> bool:
+    """True only when every stated pay tops out under the minimum. A range that reaches it, or unclear pay, is not below."""
+    if missing(compensation):
+        return False
+    tops = [_yearly_top(part) for part in str(compensation).split(";")]
+    return all(top is not None and top < yearly_minimum for top in tops)
 
 
 def missing(compensation) -> bool:

@@ -31,7 +31,7 @@ LOG_PATH = Path("07_agent_logs") / "discovery_feedback_log.jsonl"
 REPORT_PATH = Path("07_agent_logs") / "latest_search_report.json"
 
 # queue state -> is it a decision the user made?
-_USER_DECISIONS = {"saved", "passed", "never", "closed"}
+_USER_DECISIONS = {"saved", "passed", "never", "closed", "archived"}
 
 
 def drive_inbox_path(root: Path) -> Path | None:

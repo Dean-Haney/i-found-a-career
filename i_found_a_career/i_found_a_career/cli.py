@@ -15,7 +15,7 @@ DIRECTORIES = [
     "00_profile", "00_profile/source_documents", "00_profile/versions",
     "01_baseline_resume", "02_search_profiles", "03_job_queue/records", "03_job_queue/new",
     "03_job_queue/saved", "03_job_queue/passed", "03_job_queue/apply",
-    "03_job_queue/reconsider", "03_job_queue/never", "03_job_queue/expired", "03_job_queue/closed",
+    "03_job_queue/reconsider", "03_job_queue/never", "03_job_queue/expired", "03_job_queue/closed", "03_job_queue/archived", "03_job_queue/merged",
     "04_applications", "05_interviews", "06_outcomes", "07_agent_logs", "08_templates",
     "09_job_inbox/incoming", "09_job_inbox/processed", "09_job_inbox/rejected",
     "10_agent_tasks/preparation_requests", "10_agent_tasks/preparation_results",

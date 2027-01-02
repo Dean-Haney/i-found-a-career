@@ -86,7 +86,8 @@ def _score(root: Path, job_id: str | None, ai_response: str | None) -> dict:
     if not found:
         return _failed(f"unknown job id: {job_id}")
     _, job = found
-    if not scoring_required(job):
+    from .job_snapshot import score_is_stale
+    if not scoring_required(job) and not score_is_stale(root, job):
         match = job["pre_application_match"]
         return _response("done", {"job_id": job_id, "preserved": True, "score": match["score"],
                                   "recommendation": match["recommendation"]})

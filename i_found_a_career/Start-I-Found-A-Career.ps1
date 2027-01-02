@@ -33,7 +33,7 @@ try {
     # Opens even after a failed import: the dashboard is where that failure is shown.
     if ($Open) {
         $Result = & $Python -m i_found_a_career.launcher ensure --root $ProjectRoot --port 8766 | Select-Object -Last 1 | ConvertFrom-Json
-        if ($Result.ok) { Start-Process $Result.url }
+        if ($Result.ok) { if ($Result.restart_needed) { Write-Warning $Result.detail }; Start-Process $Result.url }
         else { Write-Warning "The dashboard could not be opened: $($Result.detail)"; if ($ImportExit -eq 0) { $ImportExit = 1 } }
     }
 } finally { Pop-Location }

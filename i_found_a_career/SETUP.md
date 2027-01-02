@@ -28,3 +28,7 @@ Only needed if something else puts shortlist files in a Drive folder for you. In
 `google_drive_inbox` in `config/agent_config.json` to that folder. The app imports files named like
 `2026-01-31_morning_shortlist.json`, and writes one file there, `discovery_feedback.json`, listing jobs you already have (company,
 title, link and your status) so an outside search can skip them. It deletes nothing in Drive.
+
+## Before publishing a release
+`python tools/release_check.py` installs the current code into a temporary folder and drives the whole workflow with fictional
+data. It needs Python, Git and an internet connection for the packages. It touches none of your records.

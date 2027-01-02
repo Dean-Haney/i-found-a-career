@@ -3,6 +3,8 @@
 <section class="hero ready">
 {% if application_status.submitted %}
   <p class="eyebrow">APPLICATION SUBMITTED</p><h1>{{ job.title }}</h1><h2>{{ job.company }}</h2>
+{% elif job.package_stale %}
+  <p class="eyebrow">DOCUMENTS NEED UPDATING</p><h1>{{ job.title }}</h1><h2>{{ job.company }}</h2>
 {% else %}
   <p class="eyebrow">APPLICATION READY &mdash; HUMAN REVIEW REQUIRED</p><h1>{{ job.title }}</h1><h2>{{ job.company }}</h2>
 {% endif %}
@@ -12,11 +14,12 @@
 {% if application_status.submitted %}
   <p>You marked this application submitted.{% if application_status.submitted_at %} Recorded: {{ application_status.submitted_at }}{% endif %}</p>
 {% else %}
-  <p>Your draft package is ready. Nothing has been submitted or sent.</p>
+  {% if not job.package_stale %}<p>Your draft package is ready. Nothing has been submitted or sent.</p>{% endif %}
 {% endif %}
   <div class="facts ready-facts"><span>{{ job.compensation or 'Compensation not listed' }}</span><span>{{ job.location or 'Location not listed' }}</span></div>
-  <div class="score"><strong>{{ result.match.score }}</strong><span>/100<br>{{ result.match.recommendation|replace('_', ' ') }}</span></div>
-  <div class="actions">{% if job.source_url %}<a class="button" target="_blank" href="{{ url_for('open_posting', job_id=job.job_id) }}">VISIT JOB LISTING</a>{% endif %}<form method="post" action="{{ url_for('open_folder', job_id=job.job_id) }}"><button class="button primary">Open application folder</button></form>{% if application_status.submitted %}<span class="button success applied-done">&#10003; APPLIED</span>{% else %}<form method="post" action="{{ url_for('mark_applied', job_id=job.job_id) }}"><button class="button success">Mark Applied</button></form>{% endif %}</div>
+  {% if not job.package_stale or application_status.submitted %}<div class="score"><strong>{{ result.match.score }}</strong><span>/100<br>{{ result.match.recommendation|replace('_', ' ') }}</span></div>{% endif %}
+  {% if job.package_stale and not application_status.submitted %}<p class="ready-note">Updated posting available. Rebuild your documents. The old ones are kept.</p>{% endif %}
+  <div class="actions">{% if job.source_url %}<a class="button" target="_blank" href="{{ url_for('open_posting', job_id=job.job_id) }}">VISIT JOB LISTING</a>{% endif %}<form method="post" action="{{ url_for('open_folder', job_id=job.job_id) }}"><button class="button primary">Open application folder</button></form>{% if application_status.submitted %}<span class="button success applied-done">&#10003; APPLIED</span>{% else %}<form method="post" action="{{ url_for('mark_applied', job_id=job.job_id) }}"><button class="button success">Mark Applied</button></form><form method="post" action="{{ url_for('rebuild_package', job_id=job.job_id) }}"><button class="button">Rebuild from current posting</button></form>{% endif %}</div>
 </section>
 <section class="panel">
   <p class="eyebrow">PACKAGE LOCATION</p><h2>Where your files are</h2>

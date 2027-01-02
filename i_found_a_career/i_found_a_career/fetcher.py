@@ -181,6 +181,10 @@ def posting_description(page: PostingPage) -> tuple[str, str]:
     return page.text[:50000], page.method
 
 
+# where sites send a removed posting: PageUp "?jobnotfound=true", Robert Half "?ref=invalid_job..."
+_NOT_FOUND_ADDRESS = re.compile(r"jobnotfound|invalid_jo|job[-_]not[-_]found", re.I)
+
+
 def fetch_posting_html(source_url: str, headers: dict | None = None) -> str:
     """GET a posting page. Refusals, rate limits, and connection failures raise PostingFetchBlocked."""
     import requests
@@ -194,6 +198,8 @@ def fetch_posting_html(source_url: str, headers: dict | None = None) -> str:
                        access_control=status in ACCESS_CONTROL_STATUSES) from exc
     except requests.RequestException as exc:
         raise _blocked(source_url, "could not connect") from exc
+    if _NOT_FOUND_ADDRESS.search(str(getattr(response, "url", ""))):
+        raise _blocked(source_url, "the posting is no longer on the board", access_control=False)
     return response.text
 
 
