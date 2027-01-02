@@ -59,7 +59,12 @@ class MachineInterfaceTests(unittest.TestCase):
         reply = handle(request("ingest"), self.root)
         self.assertEqual(reply["status"], "done", reply)
         self.assertEqual(len(reply["result"]["job_ids"]), 1)
-        return reply["result"]["job_ids"][0]
+        job_id = reply["result"]["job_ids"][0]
+        # The inbox carries discovery summaries; scoring/preparation require employer evidence.
+        from i_found_a_career.job_snapshot import enrich_job_snapshot
+        job = read_json(self.root / "03_job_queue/new" / f"{job_id}.json")
+        enrich_job_snapshot(self.root, job, DESCRIPTION, "posting_source")
+        return job_id
 
     def test_health_is_read_only_and_reports_missing_pieces(self):
         before = sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*"))
@@ -100,11 +105,13 @@ class MachineInterfaceTests(unittest.TestCase):
         garbage = handle(request("score", job_id, ai_response="not json"), self.root)
         self.assertEqual(garbage["status"], "failed")
 
-    def test_prescored_shortlist_job_is_preserved(self):
+    def test_prescored_summary_requires_employer_evidence_without_erasing_score(self):
         self.shortlist(pre_application_match=SCORE)
         job_id = handle(request("ingest"), self.root)["result"]["job_ids"][0]
         reply = handle(request("score", job_id), self.root)
-        self.assertEqual((reply["status"], reply["result"]["preserved"], reply["result"]["score"]), ("done", True, 90))
+        self.assertEqual(reply["status"], "failed")
+        self.assertIn("full job description", reply["error"])
+        self.assertEqual(read_json(self.root / "03_job_queue/new" / f"{job_id}.json")["pre_application_match"], SCORE)
 
     def test_prepare_asks_for_ai_then_builds_the_package_and_is_idempotent(self):
         job_id = self.ingest_one()

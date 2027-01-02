@@ -30,6 +30,7 @@
   {% if av and (av.evidence or av.fetch_error) %}<details class="deadline-detail"><summary>Deadline evidence</summary><p>{{ av.evidence or 'No deadline text found.' }}</p><p class="muted">Source: {{ 'employer page' if av.source == 'employer_page' else 'stored posting text' }} · last checked {{ av.checked_at[:16]|replace('T', ' ') }} UTC{% if av.note %} · {{ av.note }}{% endif %}{% if av.fetch_error %} · The employer page could not be read ({{ av.fetch_error }}); that is not evidence of closure.{% endif %}</p></details>{% endif %}
   {% if job.pre_application_match %}
   <section class="panel pre-application-match">
+    {% if job.score_stale %}<p class="inline-warning"><strong>Score needs review.</strong> The employer posting changed after this score. The previous score is preserved below; new application prompts will assess the current posting.</p><a class="button" href="{{ url_for('score_job', job_id=job.job_id) }}">Reassess current posting</a>{% endif %}
     <p class="eyebrow">PRE-APPLICATION MATCH</p>
     <div class="score"><strong>{{ job.pre_application_match.score }}</strong><span>/100<br>{{ job.pre_application_match.recommendation|replace('_', ' ') }}</span></div>
     <p>{{ job.pre_application_match.rationale }}</p>

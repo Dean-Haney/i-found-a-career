@@ -189,7 +189,7 @@ def import_shortlist_file(root: Path, path: Path) -> dict:
             job["location"] = data["location"] or job.get("location", "")
             if not pay.missing(data["compensation"]) or pay.missing(job.get("compensation")):
                 job["compensation"] = data["compensation"] or job.get("compensation", "")      # "Not listed" never erases pay
-            if data.get("pre_application_match"):
+            if data.get("pre_application_match") and not job.get("pre_application_match"):
                 job["pre_application_match"] = data["pre_application_match"]
             if existing_path.parent.name == "passed":
                 reconsider_after = job.get("reconsider_after", "9999-12-31")[:10]
@@ -340,6 +340,12 @@ def main() -> int:
         if result.get("status") == "busy":
             print(result["message"])
             return 0
+        try:                                            # a shortlist often omits pay: ask each such posting's own source
+            from .local_search import Http
+            enrich.from_sources(Path(args.root).resolve(), Http(), limit=20)
+            enrich.full_postings(Path(args.root).resolve(), Http())
+        except Exception as exc:
+            print(f"Pay check did not finish: {type(exc).__name__}: {str(exc)[:160]}")
         print(f"Inbox import: {result['added']} new, {result['updated']} seen again, {result['reconsidered']} reconsider, {result['files_rejected']} rejected.")
         return 0 if result["status"] == "success" else 2
     except Exception as exc:

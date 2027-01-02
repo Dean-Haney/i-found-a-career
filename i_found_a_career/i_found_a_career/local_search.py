@@ -1422,6 +1422,7 @@ def after_search(run: "Run") -> dict:
     run.state["state"] = "running"
     out: dict = {}
     for name, label, step in (("pay", "Checking missing pay", lambda: enrich.from_sources(run.root, run.http)),
+                              ("postings", "Reading full postings", lambda: enrich.full_postings(run.root, run.http)),
                               ("scoring", "Exchanging scores", lambda: scoring_queue.sync(run.root)),
                               ("packages", "Building returned packages", lambda: package_queue.sync(run.root))):
         run.save(label)

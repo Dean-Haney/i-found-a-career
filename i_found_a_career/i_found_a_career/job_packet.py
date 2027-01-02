@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import pay
 from .storage import now_iso, read_json, slug, write_json_atomic
 
 
@@ -97,9 +98,15 @@ def rebuild_job_packet(root: Path, job: dict, description: str) -> Path:
 def load_job_packet(root: Path, job: dict) -> dict:
     path = ensure_job_packet(root, job)
     packet = read_json(path)
-    incoming_match = job.get('pre_application_match')
-    if incoming_match and packet.get('pre_application_match') != incoming_match:
+    from .job_snapshot import score_is_stale
+    stale = score_is_stale(root, job)
+    incoming_match = None if stale else job.get('pre_application_match')
+    if (incoming_match or stale) and packet.get('pre_application_match') != incoming_match:
         packet['pre_application_match'] = incoming_match
+        write_json_atomic(path, packet)
+    terms = packet.get("work_terms", {})
+    if pay.missing(terms.get("compensation")) and not pay.missing(job.get("compensation")):
+        terms["compensation"] = job["compensation"]          # pay found after the packet was written
         write_json_atomic(path, packet)
     return packet
 

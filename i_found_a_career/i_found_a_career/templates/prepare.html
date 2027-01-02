@@ -2,6 +2,7 @@
 {% block content %}
 <section class="panel prepare-card">
   <p class="eyebrow">YOU CHOSE APPLY</p><h1>Prepare {{ job.title }}</h1><h2>{{ job.company }}</h2>
+  {% if summary_only %}<p class="inline-warning"><strong>Summary only.</strong> The employer's full posting could not be read, so documents built now are less targeted. Paste the full posting on the job page first if you can.</p>{% endif %}
   <h3>Package includes</h3>
   <div class="checklist package-list">
     <span>✓ Targeted resume</span><span>✓ Cover letter</span><span>✓ Match analysis</span>

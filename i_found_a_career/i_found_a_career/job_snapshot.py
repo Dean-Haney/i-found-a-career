@@ -44,7 +44,8 @@ def capture_job_snapshot(root: Path, job: dict, description: str, capture_source
         "capture_source": capture_source,
         "description_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
         "description_characters": len(text),
-        "completeness": "full_page_text" if capture_source in {"source_url_fetch", "source_url_import", "description_file", "pasted_description", "scheduler_payload"} else "summary_only",
+        "completeness": "full_page_text" if capture_source in {"source_url_fetch", "source_url_import", "description_file", "pasted_description"}
+                        or (capture_source == "scheduler_payload" and job.get("discovered_by") in {"usajobs_api", "local_board_search"}) else "summary_only",
         "fetch_error": fetch_error,
         "immutable": True,
     }
@@ -108,9 +109,26 @@ def description_is_complete(root: Path, job: dict) -> bool:
     description = snapshot_description(root, job)
     return bool(
         metadata
+        and (metadata.get("capture_source") != "scheduler_payload" or metadata.get("enriched_at")
+             or job.get("discovered_by") in {"usajobs_api", "local_board_search"})
         and metadata.get("completeness") == "full_page_text"
         and len(description) >= MIN_FULL_DESCRIPTION_CHARACTERS
     )
+
+
+def score_is_stale(root: Path, job: dict) -> bool:
+    """Preserve an old score, but never treat it as a judgement of different evidence."""
+    if not job.get("pre_application_match"):
+        return False
+    metadata = read_snapshot_metadata(root, job["job_id"]) or {}
+    if metadata.get("capture_source") == "scheduler_payload" and not description_is_complete(root, job):
+        return True
+    scored_hash = job.get("pre_application_description_sha256")
+    if scored_hash:
+        return scored_hash != hashlib.sha256(snapshot_description(root, job).encode("utf-8")).hexdigest()
+    # Older scheduled scores have no evidence hash. Enrichment replaced their summary.
+    return bool(metadata.get("capture_source") == "scheduler_payload" and metadata.get("enriched_at")
+                and job.get("pre_application_scored_at", "") <= metadata["enriched_at"])
 
 
 def enrich_job_snapshot(root: Path, job: dict, description: str, source: str, capture_method: str = "") -> Path:

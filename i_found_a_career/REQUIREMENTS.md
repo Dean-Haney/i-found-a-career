@@ -79,3 +79,12 @@ The one source is `00_profile/work_preferences.json` (`target_roles`). `my_caree
 - Scoring: inside the work preferences in the Get Score prompt, and as `career_goals` in the scoring request.
 - No keyword number is a match score. Only a validated `pre_application_match` is a score.
 
+
+## Capture reliability update (2027-01-01)
+- Scheduled discovery summaries are not full employer postings, including legacy snapshots previously marked complete.
+- Direct employer-board and USAJOBS API captures remain valid full-source inputs.
+- Scores tied to an earlier description remain in history and are visibly marked for review. New package prompts do not copy them as current. Explicit rescoring records the description hash and preserves the previous assessment.
+- Preparation requests carry the description hash. Changed evidence rejects the old prompt and answer before document creation.
+- Rebuilding an unsent package archives its documents, pending requests, and answers, and closes the old scheduled request. Submitted packages remain protected.
+- The ready page warns when an unsent package used a different description.
+- Deployment remains pending until the authoritative Windows installation is reconciled, its full suite passes, and the running app is restarted and checked. The hosted service is not implemented by this update.

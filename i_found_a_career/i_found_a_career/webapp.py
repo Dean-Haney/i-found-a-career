@@ -969,6 +969,8 @@ def create_app(root: Path) -> Flask:
         from .job_snapshot import description_is_complete, ensure_legacy_snapshot, read_snapshot_metadata, snapshot_description
         ensure_legacy_snapshot(root, job)
         job["description"] = snapshot_description(root, job)
+        from .job_snapshot import score_is_stale
+        job["score_stale"] = score_is_stale(root, job)
         progress = job_progress(root, job, source.parent.name)
         job["badge"] = progress["badge"]
         job["has_package"] = progress["has_package"]
@@ -1107,10 +1109,18 @@ def create_app(root: Path) -> Flask:
         if not source:
             flash("Job not found.", "error")
             return redirect(url_for("dashboard"))
+        if app.config.get("LOCAL_SEARCH"):          # the real server only: get this employer's posting before building from it
+            try:
+                from .local_search import Http
+                enrich.full_postings(root, Http(), only=job_id)
+            except Exception:
+                pass                                    # the page then says it has only the summary
         job = read_json(source)
         from .job_packet import load_job_packet
         packet = load_job_packet(root, job)
-        from .job_snapshot import description_is_complete
+        from .job_snapshot import description_is_complete, read_snapshot_metadata
+        metadata = read_snapshot_metadata(root, job_id) or {}
+        summary_only = str(job.get("discovered_by", "")).startswith("chatgpt") and not metadata.get("enriched_at")
         description_complete = description_is_complete(root, job)
         if request.method == "GET":
             folder = root / "APPLIED" / application_folder_name(job)
@@ -1118,7 +1128,7 @@ def create_app(root: Path) -> Flask:
                 package_queue.sync(root)
             if (folder / "preparation_result.json").exists():
                 return redirect(url_for("application_ready", job_id=job_id))
-            return render_template("prepare.html", job=job, packet=packet,
+            return render_template("prepare.html", job=job, packet=packet, summary_only=summary_only,
                                    description_complete=description_complete, auto_mode=_auto_mode(),
                                    inbox_ready=package_queue.inbox_ready(root), sent=package_queue.status_of(root, job_id))
         try:
@@ -1287,6 +1297,34 @@ def create_app(root: Path) -> Flask:
             return render_template("gpt_handoff.html", job=read_json(source),
                                    prompt=preparation_prompt(root, job_id)), 400
 
+    @app.post("/jobs/<job_id>/rebuild")
+    def rebuild_package(job_id: str):
+        """Set an unsent package aside (kept, never deleted) so it can be built again from the current posting."""
+        source = queue_file(root, job_id)
+        if not source:
+            return redirect(url_for("dashboard"))
+        folder = root / "APPLIED" / application_folder_name(read_json(source))
+        status_file = folder / "application_status.json"
+        if status_file.exists() and read_json(status_file).get("submitted"):
+            flash("This application is recorded as applied, so its documents stay as they were sent.", "error")
+            return redirect(url_for("application_ready", job_id=job_id))
+        if folder.exists():
+            kept = root / "04_applications" / "previous" / f"{folder.name}_{now_iso().replace(':', '-')}"
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            folder.rename(kept)
+            flash(f"The old documents are kept in {kept}.", "success")
+        else:
+            kept = root / "04_applications" / "previous" / f"{folder.name}_{now_iso().replace(':', '-')}"
+        package_queue.cancel(root, job_id)
+        for relative in (f"preparation_requests/{job_id}.json", f"preparation_requests/{job_id}.prompt.txt",
+                         f"preparation_results/{job_id}.json"):
+            pending = root / "10_agent_tasks" / relative
+            if pending.exists():
+                archived = kept / "agent_tasks" / relative
+                archived.parent.mkdir(parents=True, exist_ok=True)
+                pending.rename(archived)
+        return redirect(url_for("prepare_options", job_id=job_id))
+
     @app.get("/jobs/<job_id>/ready")
     def application_ready(job_id: str):
         source = queue_file(root, job_id)
@@ -1305,6 +1343,12 @@ def create_app(root: Path) -> Flask:
         files = sorted(p.name for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {".docx", ".pdf", ".md", ".txt"})
         status_path = folder / "application_status.json"
         application_status = read_json(status_path) if status_path.exists() else {}
+        metadata_path = folder / "job_metadata.json"
+        job["package_stale"] = False
+        if metadata_path.exists() and not application_status.get("submitted"):
+            from .job_snapshot import snapshot_description
+            job["package_stale"] = (read_json(metadata_path).get("description", "").strip()
+                                    != snapshot_description(root, job).strip())
         return render_template("ready.html", job=job, folder=folder, result=read_json(result_path), files=files,
                                application_status=application_status)
 

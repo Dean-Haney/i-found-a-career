@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 import shutil
 from pathlib import Path
@@ -35,6 +36,7 @@ def request_preparation(root: Path, job: dict, include_cover_letter: bool) -> Pa
         "schema_version": 1, "task": "prepare_application_package",
         "job_id": job["job_id"], "requested_at": now_iso(),
         "include_cover_letter": include_cover_letter, "prompt_rules_source": rules.source, "status": "pending",
+        "description_sha256": hashlib.sha256(preparation_job["description"].encode("utf-8")).hexdigest(),
         "human_review_required": True,
         "prompt_file": str(prompt_path.relative_to(root)).replace("\\", "/"),
     })
@@ -90,7 +92,29 @@ def preparation_prompt(root: Path, job_id: str) -> str:
     path = root / "10_agent_tasks" / "preparation_requests" / f"{job_id}.prompt.txt"
     if not path.exists():
         raise FileNotFoundError("Preparation prompt not found. Request preparation again.")
+    _check_request_description(root, job_id)
     return path.read_text(encoding="utf-8")
+
+
+def _check_request_description(root: Path, job_id: str) -> None:
+    request = root / "10_agent_tasks" / "preparation_requests" / f"{job_id}.json"
+    source = queue_file(root, job_id)
+    if not request.exists() or not source:
+        return
+    from .job_snapshot import description_is_complete, read_snapshot_metadata
+    job = read_json(source)
+    if not description_is_complete(root, job):
+        raise ValueError("Add the full employer posting and request preparation again.")
+    data = read_json(request)
+    expected = data.get("description_sha256")
+    metadata = read_snapshot_metadata(root, job_id) or {}
+    if not expected and metadata.get("enriched_at") and data.get("requested_at", "") <= metadata["enriched_at"]:
+        raise ValueError("The employer posting changed after this request. Request preparation again before using its answer.")
+    if expected:
+        from .job_snapshot import snapshot_description
+        actual = hashlib.sha256(snapshot_description(root, job).encode("utf-8")).hexdigest()
+        if actual != expected:
+            raise ValueError("The employer posting changed after this request. Request preparation again before using its answer.")
 
 
 def _validate_sources(profile: dict, result: PreparationResult) -> None:
@@ -126,6 +150,7 @@ def _validate_sources(profile: dict, result: PreparationResult) -> None:
 
 
 def submit_preparation_result(root: Path, job_id: str, raw: str) -> Path:
+    _check_request_description(root, job_id)
     value = (raw or "").strip()
     fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", value, flags=re.DOTALL | re.IGNORECASE)
     if fenced:
@@ -163,6 +188,7 @@ def _normalize_markdown_json(value: str) -> str:
 
 
 def finalize_result(root: Path, job_id: str) -> Path | None:
+    _check_request_description(root, job_id)
     source = queue_file(root, job_id)
     if not source:
         raise FileNotFoundError(f"Unknown job ID: {job_id}")

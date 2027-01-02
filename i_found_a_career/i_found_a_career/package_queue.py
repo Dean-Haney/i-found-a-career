@@ -41,7 +41,7 @@ def _write_request(root: Path, inbox: Path, state: dict) -> int:
             continue
         try:
             prompt = preparation_prompt(root, job_id)
-        except FileNotFoundError:          # built or withdrawn another way, such as by pasting the answer
+        except (FileNotFoundError, ValueError):  # built, withdrawn, or superseded by a changed posting
             entry["status"] = "closed"
             continue
         requests.append({"request_id": entry["request_id"], "job_id": job_id, "instructions": prompt})
@@ -61,6 +61,19 @@ def send(root: Path, job: dict, include_cover_letter: bool = True) -> None:
     state["jobs"][job["job_id"]] = {"status": "waiting", "request_id": uuid.uuid4().hex[:12], "sent_at": now_iso()}
     _write_request(root, drive_inbox_path(root), state)
     write_json_atomic(root / STATE, state)
+
+
+def cancel(root: Path, job_id: str) -> None:
+    """Retire a request before rebuilding; late answers keep their old request id and are ignored."""
+    root = Path(root)
+    state = _state(root)
+    entry = state["jobs"].get(job_id)
+    if not entry:
+        return
+    entry.update(status="closed", reason="Previous request archived for rebuild.")
+    write_json_atomic(root / STATE, state)
+    if inbox_ready(root):
+        _write_request(root, drive_inbox_path(root), state)
 
 
 def _import(root: Path, inbox: Path, state: dict) -> dict:
